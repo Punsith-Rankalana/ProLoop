@@ -1,0 +1,215 @@
+package com.jobplatform.service.impl;
+
+import com.jobplatform.ai.MatchScorer;
+import com.jobplatform.dto.request.ApplicationRequest;
+import com.jobplatform.dto.request.ApplicationStatusRequest;
+import com.jobplatform.dto.response.ApplicationResponse;
+import com.jobplatform.exception.AlreadyAppliedException;
+import com.jobplatform.exception.ResourceNotFoundException;
+import com.jobplatform.model.Application;
+import com.jobplatform.model.ApplicationStatus;
+import com.jobplatform.model.SeekerProfile;
+import com.jobplatform.model.User;
+import com.jobplatform.repository.ApplicationRepository;
+import com.jobplatform.repository.SeekerProfileRepository;
+import com.jobplatform.repository.UserRepository;
+import com.jobplatform.service.ApplicationService;
+import com.jobplatform.service.NotificationService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class ApplicationServiceImpl implements ApplicationService {
+
+    private final ApplicationRepository applicationRepository;
+    private final ListingRepository listingRepository;
+    private final SeekerProfileRepository seekerProfileRepository;
+    private final UserRepository userRepository;
+    private final NotificationService notificationService;
+    private final MatchScorer matchScorer;
+
+    @Override
+    public ApplicationResponse apply(String seekerId, ApplicationRequest request) {
+        Listing listing = listingRepository.findById(request.getListingId())
+                .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+
+        if (listing.getStatus() != ListingStatus.OPEN) {
+            throw new ResourceNotFoundException("Listing is no longer accepting applications");
+        }
+
+        if (applicationRepository.existsByListingIdAndSeekerId(listing.getId(), seekerId)) {
+            throw new AlreadyAppliedException("You have already applied to this listing");
+        }
+
+        SeekerProfile seekerProfile = seekerProfileRepository.findByUserId(seekerId)
+                .orElse(SeekerProfile.builder().userId(seekerId).build());
+
+        MatchScorer.MatchResult match = matchScorer.score(seekerProfile, listing);
+
+        Application application = Application.builder()
+                .listingId(listing.getId())
+                .companyId(listing.getCompanyId())
+                .seekerId(seekerId)
+                .coverNote(request.getCoverNote())
+                .matchScore(match.score())
+                .matchedSkills(match.matchedSkills())
+                .build();
+
+        applicationRepository.save(application);
+
+        String seekerName = userRepository.findById(seekerId).map(User::getName).orElse("A candidate");
+        notificationService.send(
+                listing.getCompanyId(),
+                NotificationType.APPLICATION_RECEIVED,
+                seekerName + " applied for \u201c" + listing.getTitle() + "\u201d",
+                application.getId(),
+                "/listings/" + listing.getId() + "/applications"
+        );
+
+        User seeker = userRepository.findById(seekerId).orElse(null);
+        return buildResponse(application, listing, seekerProfile, seeker);
+    }
+
+    @Override
+    public List<ApplicationResponse> getMyApplications(String seekerId) {
+        List<Application> applications = applicationRepository.findBySeekerId(seekerId);
+        if (applications.isEmpty()) return Collections.emptyList();
+
+        Map<String, Listing> listingMap = listingRepository
+                .findAllById(applications.stream().map(Application::getListingId).collect(Collectors.toList()))
+                .stream().collect(Collectors.toMap(Listing::getId, Function.identity()));
+
+        SeekerProfile seekerProfile = seekerProfileRepository.findByUserId(seekerId).orElse(null);
+        User seeker = userRepository.findById(seekerId).orElse(null);
+
+        return applications.stream()
+                .map(app -> buildResponse(app, listingMap.get(app.getListingId()), seekerProfile, seeker))
+                .sorted((a, b) -> b.getAppliedAt().compareTo(a.getAppliedAt()))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<ApplicationResponse> getListingApplications(String listingId, String companyId) {
+        Listing listing = listingRepository.findById(listingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+
+        if (!listing.getCompanyId().equals(companyId)) {
+            throw new ResourceNotFoundException("Listing not found");
+        }
+
+        List<Application> applications = applicationRepository.findByListingId(listingId);
+        if (applications.isEmpty()) return Collections.emptyList();
+
+        List<String> seekerIds = applications.stream()
+                .map(Application::getSeekerId).distinct().collect(Collectors.toList());
+
+        Map<String, SeekerProfile> profileMap = seekerProfileRepository.findAll().stream()
+                .filter(p -> seekerIds.contains(p.getUserId()))
+                .collect(Collectors.toMap(SeekerProfile::getUserId, Function.identity()));
+
+        Map<String, User> userMap = userRepository.findAllById(seekerIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+
+        List<ApplicationResponse> responses = new ArrayList<>();
+        for (Application app : applications) {
+            SeekerProfile profile = profileMap.get(app.getSeekerId());
+            User user = userMap.get(app.getSeekerId());
+            responses.add(buildResponse(app, listing, profile, user));
+        }
+
+        responses.sort((a, b) -> {
+            if (a.getStatus() != b.getStatus()) {
+                if (a.getStatus() == ApplicationStatus.SHORTLISTED) return -1;
+                if (b.getStatus() == ApplicationStatus.SHORTLISTED) return 1;
+            }
+            return Integer.compare(b.getMatchScore(), a.getMatchScore());
+        });
+
+        return responses;
+    }
+
+    @Override
+    public ApplicationResponse updateStatus(String applicationId, String companyId, ApplicationStatusRequest request) {
+        Application application = applicationRepository.findById(applicationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
+
+        Listing listing = listingRepository.findById(application.getListingId())
+                .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+
+        if (!listing.getCompanyId().equals(companyId)) {
+            throw new ResourceNotFoundException("Application not found");
+        }
+
+        application.setStatus(request.getStatus());
+        applicationRepository.save(application);
+
+        if (request.getStatus() == ApplicationStatus.SHORTLISTED) {
+            notificationService.send(
+                    application.getSeekerId(),
+                    NotificationType.APPLICATION_SHORTLISTED,
+                    "You\u2019ve been shortlisted for \u201c" + listing.getTitle() + "\u201d \uD83C\uDF89",
+                    application.getId(),
+                    "/applications/my"
+            );
+        } else if (request.getStatus() == ApplicationStatus.REJECTED) {
+            notificationService.send(
+                    application.getSeekerId(),
+                    NotificationType.APPLICATION_REJECTED,
+                    "Your application to \u201c" + listing.getTitle() + "\u201d was not progressed.",
+                    application.getId(),
+                    "/applications/my"
+            );
+        }
+
+        SeekerProfile seekerProfile = seekerProfileRepository.findByUserId(application.getSeekerId()).orElse(null);
+        User seeker = userRepository.findById(application.getSeekerId()).orElse(null);
+        return buildResponse(application, listing, seekerProfile, seeker);
+    }
+
+    @Override
+    public boolean hasApplied(String seekerId, String listingId) {
+        return applicationRepository.existsByListingIdAndSeekerId(listingId, seekerId);
+    }
+
+    // ── Private helpers ──────────────────────────────────────────────────────
+
+    private ApplicationResponse buildResponse(Application app, Listing listing,
+                                              SeekerProfile seekerProfile, User seeker) {
+        ApplicationResponse.ApplicationResponseBuilder builder = ApplicationResponse.builder()
+                .id(app.getId())
+                .status(app.getStatus())
+                .coverNote(app.getCoverNote())
+                .matchScore(app.getMatchScore())
+                .matchedSkills(app.getMatchedSkills())
+                .appliedAt(app.getAppliedAt());
+
+        if (listing != null) {
+            builder.listingId(listing.getId())
+                    .listingTitle(listing.getTitle())
+                    .listingSector(listing.getSector())
+                    .companyName(listing.getCompanyName())
+                    .listingRequiredSkills(listing.getRequiredSkills());
+        }
+
+        if (seeker != null) {
+            builder.seekerId(seeker.getId()).seekerName(seeker.getName());
+        }
+
+        if (seekerProfile != null) {
+            builder.seekerSkills(seekerProfile.getSkills())
+                    .yearsOfExperience(seekerProfile.getYearsOfExperience())
+                    .githubLink(seekerProfile.getGithubLink())
+                    .cvUrl(seekerProfile.getCvUrl());
+        }
+
+        return builder.build();
+    }
+}
