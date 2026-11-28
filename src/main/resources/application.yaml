@@ -1,3 +1,26 @@
+server:
+  port: "${PORT:8082}"
+
 spring:
   application:
-    name: ProLoop
+    name: job-platform-backend
+  data:
+    mongodb:
+      uri: "${MONGODB_URI:mongodb://localhost:27017/job_platform}"
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
+
+app:
+  jwt:
+    secret: "${JWT_SECRET:change-this-to-a-long-random-secret-in-production-please}"
+    expiration-ms: 86400000
+  file-storage:
+    upload-dir: "./uploads"
+  cors:
+    allowed-origins: "${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}"
+
+  ai:
+    api-key: ${GEMINI_API_KEY:}
+
