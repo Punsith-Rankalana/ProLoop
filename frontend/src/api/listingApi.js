@@ -1,0 +1,14 @@
+import client from './client'
+
+export const createListing = (data) => client.post('/listings', data)
+
+export const getMyListings = () => client.get('/listings/my')
+
+export const getOpenListings = (sector) =>
+  client.get('/listings', { params: sector ? { sector } : {} })
+
+export const getListing = (id) => client.get(`/listings/${id}`)
+
+export const closeListing = (id) => client.put(`/listings/${id}/close`)
+
+export const getMatches = (id) => client.get(`/listings/${id}/matches`)

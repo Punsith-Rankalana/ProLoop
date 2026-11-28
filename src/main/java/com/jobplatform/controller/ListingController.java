@@ -1,0 +1,75 @@
+package com.jobplatform.controller;
+
+import com.jobplatform.dto.request.ListingRequest;
+import com.jobplatform.dto.response.ListingResponse;
+import com.jobplatform.dto.response.MatchedCandidateResponse;
+import com.jobplatform.model.Sector;
+import com.jobplatform.security.UserPrincipal;
+import com.jobplatform.service.ListingService;
+import com.jobplatform.service.MatchingService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/listings")
+@RequiredArgsConstructor
+public class ListingController {
+
+    private final ListingService listingService;
+    private final MatchingService matchingService;
+
+    /** Company: create a new listing. */
+    @PostMapping
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<ListingResponse> create(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody ListingRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(listingService.createListing(principal.getId(), request));
+    }
+
+    /** Company: view their own listings. */
+    @GetMapping("/my")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<List<ListingResponse>> myListings(
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(listingService.getCompanyListings(principal.getId()));
+    }
+
+    /** Seeker: browse all open listings, optionally filtered by sector. */
+    @GetMapping
+    @PreAuthorize("hasAnyRole('STUDENT', 'FREELANCER')")
+    public ResponseEntity<List<ListingResponse>> browse(
+            @RequestParam(required = false) Sector sector) {
+        return ResponseEntity.ok(listingService.getOpenListings(sector));
+    }
+
+    /** Any authenticated user: get a single listing. */
+    @GetMapping("/{id}")
+    public ResponseEntity<ListingResponse> getOne(@PathVariable String id) {
+        return ResponseEntity.ok(listingService.getListing(id));
+    }
+
+    /** Company: close a listing. */
+    @PutMapping("/{id}/close")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<ListingResponse> close(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(listingService.closeListing(id, principal.getId()));
+    }
+
+    /** Company: get auto-matched candidates for a listing, ranked by score. */
+    @GetMapping("/{id}/matches")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<List<MatchedCandidateResponse>> matches(@PathVariable String id) {
+        return ResponseEntity.ok(matchingService.findMatches(id));
+    }
+}
