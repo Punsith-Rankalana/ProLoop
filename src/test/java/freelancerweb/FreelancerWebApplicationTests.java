@@ -1,10 +1,10 @@
-package org.example.proloop;
+package freelancerweb;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class ProLoopApplicationTests {
+class FreelancerWebApplicationTests {
 
     @Test
     void contextLoads() {
