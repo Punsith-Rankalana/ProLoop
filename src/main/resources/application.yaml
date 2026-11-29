@@ -13,6 +13,8 @@ spring:
       max-request-size: 5MB
 
 app:
+
+  debug-errors: true
   jwt:
     secret: "${JWT_SECRET:change-this-to-a-long-random-secret-in-production-please}"
     expiration-ms: 86400000
