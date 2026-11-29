@@ -9,7 +9,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Ranks open listings by meaning, not only by exact words.
@@ -49,6 +54,14 @@ public class SemanticMatchService {
 
     /** @param mode "semantic" or "keyword" */
     public record Outcome(String mode, List<RankedListing> results) {
+    }
+
+    /**
+     * How one seeker fits one listing.
+     *
+     * @param relevance topic relevance 0..1 from embeddings, or null in keyword mode
+     */
+    public record Explanation(MatchScorer.MatchResult match, Double relevance, String mode) {
     }
 
     /**
@@ -92,6 +105,15 @@ public class SemanticMatchService {
             consider(ranked, listing, seeker, raw);
         }
         return finish(semantic ? "semantic" : "keyword", ranked, limit);
+    }
+
+    /** Score breakdown for one seeker and one listing, used by the chat agent's explain_match tool. */
+    public Explanation explain(SeekerProfile seeker, Listing listing) {
+        boolean semantic = embeddings.isEnabled() && seeker.getEmbedding() != null && listing.getEmbedding() != null;
+        Double raw = semantic ? rawSimilarity(seeker.getEmbedding(), listing.getEmbedding()) : null;
+        Double relevance = raw == null ? null : rescale(raw, props.getSemanticFloor(), props.getSemanticCeiling());
+        MatchScorer.MatchResult match = scorer.score(seeker, listing, relevance);
+        return new Explanation(match, relevance, relevance == null ? "keyword" : "semantic");
     }
 
     // ── internals ─────────────────────────────────────────────────────────────
