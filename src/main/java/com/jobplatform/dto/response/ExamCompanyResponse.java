@@ -1,0 +1,23 @@
+package com.jobplatform.dto.response;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.Instant;
+import java.util.List;
+
+@Data
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
+public class ExamCompanyResponse {
+    private String id;
+    private String listingId;
+    private String title;
+    private int timeLimitMinutes;
+    private int questionCount;
+    private Instant createdAt;
+    private List<QuestionWithAnswerResponse> questions;
+}
