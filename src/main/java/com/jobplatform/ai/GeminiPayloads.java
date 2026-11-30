@@ -46,7 +46,8 @@ final class GeminiPayloads {
     }
 
     static Map<String, Object> request(String systemPrompt, List<Map<String, Object>> contents,
-                                       List<LlmClient.ToolSpec> tools, int maxOutputTokens) {
+                                       List<LlmClient.ToolSpec> tools, int maxOutputTokens,
+                                       String thinkingLevel) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("systemInstruction", Map.of("parts", List.of(Map.of("text", systemPrompt))));
         body.put("contents", contents);
@@ -66,7 +67,13 @@ final class GeminiPayloads {
         }
 
         // No temperature or other sampling settings: Google is deprecating them on newer models.
-        body.put("generationConfig", Map.of("maxOutputTokens", maxOutputTokens));
+        Map<String, Object> generationConfig = new LinkedHashMap<>();
+        generationConfig.put("maxOutputTokens", maxOutputTokens);
+        if (thinkingLevel != null && !thinkingLevel.isBlank()) {
+            // Gemini 3 thinks a lot by default, which made chat replies very slow. "low" keeps them fast.
+            generationConfig.put("thinkingConfig", Map.of("thinkingLevel", thinkingLevel.trim().toLowerCase()));
+        }
+        body.put("generationConfig", generationConfig);
         return body;
     }
 

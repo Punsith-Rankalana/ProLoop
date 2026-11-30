@@ -86,9 +86,12 @@ public class MatchScorer {
             skillScore = (int) Math.round(props.getSkillsPoints() * keywordRatio);
         } else {
             double similarity = Math.max(0.0, Math.min(1.0, semanticSimilarity));
+            // A listing that names no required skills cannot be checked by keywords, so its keyword share
+            // follows the semantic relevance instead of being handed out for free.
+            double keywordShare = considered == 0 ? similarity : keywordRatio;
             skillScore = (int) Math.round(
                     props.getSemanticSkillsPoints() * similarity
-                            + props.getKeywordSkillsPoints() * keywordRatio);
+                            + props.getKeywordSkillsPoints() * keywordShare);
         }
 
         boolean sectorMatch = listing.getSector() != null
