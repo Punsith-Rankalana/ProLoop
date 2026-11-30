@@ -46,7 +46,14 @@ public class AiProperties {
     private String chatModel = "gemini-3.8-flash";
 
     /** Chat calls can take longer because the model may think before answering. */
-    private int chatTimeoutSeconds = 40;
+    private int chatTimeoutSeconds = 90;
+
+    /**
+     * How hard Gemini 3 models think before answering: minimal, low, medium or high.
+     * They think a lot by default, which made chat replies take over 40 seconds, so the default is "low".
+     * Set it to an empty string to send nothing (for models that do not support the setting).
+     */
+    private String chatThinkingLevel = "low";
 
     /** Includes the model's thinking tokens, so keep it generous. */
     private int chatMaxOutputTokens = 4096;

@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -92,7 +93,8 @@ public class GeminiLlmClient implements LlmClient {
         for (String message : history) {
             contents.add(read(message));
         }
-        Map<String, Object> body = GeminiPayloads.request(systemPrompt, contents, tools, props.getChatMaxOutputTokens());
+        Map<String, Object> body = GeminiPayloads.request(
+                systemPrompt, contents, tools, props.getChatMaxOutputTokens(), props.getChatThinkingLevel());
 
         GeminiPayloads.Parsed parsed = GeminiPayloads.parse(post(body));
         if (parsed.message() == null) {
@@ -125,13 +127,39 @@ public class GeminiLlmClient implements LlmClient {
                 log.warn("Gemini chat request failed: HTTP {} {}", status, clip(e.getResponseBodyAsString(), 500));
                 throw new AiUnavailableException("Chat request failed with HTTP " + status);
             } catch (ResourceAccessException e) {
-                if (attempt < MAX_ATTEMPTS) {
+                // A timeout means the model was already working; asking again would only repeat the wait.
+                if (!isTimeout(e) && attempt < MAX_ATTEMPTS) {
                     pause(1000L * attempt);
                     continue;
                 }
-                throw new AiUnavailableException("Could not reach the chat service");
+                log.warn("Gemini chat connection problem: {}", rootMessage(e));
+                throw new AiUnavailableException(isTimeout(e)
+                        ? "The assistant took too long to respond" : "Could not reach the chat service");
+            } catch (RestClientException e) {
+                // For example the body could not be read: "Error while extracting response ... Read timed out".
+                log.warn("Gemini chat response problem: {}", rootMessage(e));
+                throw new AiUnavailableException(isTimeout(e)
+                        ? "The assistant took too long to respond"
+                        : "The chat service sent a response that could not be read");
             }
         }
+    }
+
+    private static boolean isTimeout(Throwable error) {
+        for (Throwable t = error; t != null; t = (t.getCause() == t ? null : t.getCause())) {
+            if (t instanceof java.net.SocketTimeoutException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String rootMessage(Throwable error) {
+        Throwable root = error;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return root.getClass().getSimpleName() + ": " + root.getMessage();
     }
 
     private Map<String, Object> read(String json) {
