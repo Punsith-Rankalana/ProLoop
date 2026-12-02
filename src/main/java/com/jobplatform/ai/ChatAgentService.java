@@ -24,7 +24,7 @@ import java.util.List;
 public class ChatAgentService {
 
     static final String SYSTEM_PROMPT = """
-            You are the TrackPoint career assistant. TrackPoint lists jobs, internships and freelance work.
+            You are the ProLoop career assistant. ProLoop lists jobs, internships and freelance work.
             You help the signed-in user find listings that fit their skills and experience.
 
             Rules:

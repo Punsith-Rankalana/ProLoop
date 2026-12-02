@@ -29,7 +29,7 @@ export default function LoginPage() {
   return (
     <div className="auth-wrap">
       <div className="auth-wrap__top">
-        <span className="auth-wrap__brand">TrackPoint</span>
+        <span className="auth-wrap__brand">ProLoop</span>
       </div>
       <div className="auth-wrap__body">
         <div className="auth-wrap__tagline">
@@ -66,7 +66,7 @@ export default function LoginPage() {
           <div className="auth-divider">or</div>
 
           <div className="auth-card__footer">
-            New to TrackPoint? <Link to="/register">Join now</Link>
+            New to ProLoop? <Link to="/register">Join now</Link>
           </div>
         </div>
       </div>

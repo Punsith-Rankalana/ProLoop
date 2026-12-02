@@ -37,7 +37,7 @@ export default function Navbar() {
   return (
     <nav className="navbar">
       <div className="navbar__inner">
-        <Link to="/dashboard" className="navbar__brand">TrackPoint</Link>
+        <Link to="/dashboard" className="navbar__brand">ProLoop</Link>
 
         <div className="navbar__search">
           <span style={{ color: 'var(--ink-muted)', fontSize: '0.9rem' }}>🔎</span>

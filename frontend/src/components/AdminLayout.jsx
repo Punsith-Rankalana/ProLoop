@@ -20,7 +20,7 @@ export default function AdminLayout({ children, title }) {
       <header style={{ background: '#1e293b', borderBottom: '1px solid #334155', height: '52px', display: 'flex', alignItems: 'center', padding: '0 24px', justifyContent: 'space-between', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <Link to="/admin" style={{ fontFamily: 'var(--font-display)', fontSize: '1.2rem', fontWeight: 800, color: '#38bdf8', textDecoration: 'none', letterSpacing: '-0.03em' }}>
-            TrackPoint
+            ProLoop
           </Link>
           <span style={{ fontSize: '0.7rem', fontFamily: 'var(--font-mono)', fontWeight: 700, background: '#ef4444', color: '#fff', borderRadius: '4px', padding: '2px 8px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             Admin
