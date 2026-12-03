@@ -99,8 +99,13 @@ public class Phase1DataMigration implements ApplicationRunner {
     }
 
     private void ensure(String collection, Document keys, String name, boolean unique) {
-        CompoundIndexDefinition def = new CompoundIndexDefinition(keys).named(name);
-        if (unique) def = def.unique();
+        CompoundIndexDefinition def = new CompoundIndexDefinition(keys);
+        def.named(name);
+
+        if (unique) {
+            def.unique();
+        }
+
         mongo.indexOps(collection).ensureIndex(def);
     }
 
