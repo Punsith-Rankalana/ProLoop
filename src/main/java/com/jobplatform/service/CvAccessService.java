@@ -1,0 +1,15 @@
+package com.jobplatform.service;
+
+import org.springframework.core.io.Resource;
+
+public interface CvAccessService {
+
+    record CvDownload(Resource resource, String filename, String contentType) {
+    }
+
+    /** The signed-in seeker's own current CV. */
+    CvDownload ownCv(String seekerId);
+
+    /** The CV submitted with an application, only for the company that owns the vacancy. */
+    CvDownload applicationCv(String applicationId, String companyId);
+}
