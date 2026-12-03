@@ -20,3 +20,12 @@ export const getMyAttempts = () =>
 
 export const getMyAttempt = (examId) =>
   client.get(`/exams/${examId}/my-attempt`)
+
+export const assignExam = (listingId, applicationIds) =>
+  client.post(`/exams/listing/${listingId}/assignments`, { applicationIds })
+
+export const getExamAssignments = (listingId) =>
+  client.get(`/exams/listing/${listingId}/assignments`)
+
+export const getListingAttempts = (listingId) =>
+  client.get(`/exams/listing/${listingId}/attempts`)

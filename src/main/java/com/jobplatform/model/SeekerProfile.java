@@ -43,7 +43,13 @@ public class SeekerProfile {
 
     private String githubLink;
 
+    /** Legacy public URL. Cleared by the migration; new CVs use cvFileKey. */
     private String cvUrl;
+
+    /** Key of the private CV file ("cv/<uuid>.pdf"). Files are never deleted or overwritten on replacement. */
+    private String cvFileKey;
+
+    private String cvOriginalName;
 
     private List<Sector> preferredSectors;
 

@@ -42,7 +42,7 @@ public class SeekerProfileMapper {
                 .experience(profile.getExperience())
                 .projects(profile.getProjects())
                 .githubLink(profile.getGithubLink())
-                .cvUrl(profile.getCvUrl())
+                .cvUrl(profile.getCvFileKey() != null ? "/cv/me" : null)
                 .preferredSectors(profile.getPreferredSectors())
                 .build();
     }

@@ -43,7 +43,7 @@ public class ListingServiceImpl implements ListingService {
     @Override
     public List<ListingResponse> getCompanyListings(String companyId) {
         return listingRepository.findByCompanyId(companyId).stream()
-                .map(l -> listingMapper.toResponse(l, examRepository.findByListingId(l.getId()).isPresent()))
+                .map(l -> listingMapper.toResponse(l, examRepository.existsByListingId(l.getId())))
                 .collect(Collectors.toList());
     }
 
@@ -54,7 +54,7 @@ public class ListingServiceImpl implements ListingService {
                 : listingRepository.findByStatus(ListingStatus.OPEN);
 
         return listings.stream()
-                .map(l -> listingMapper.toResponse(l, examRepository.findByListingId(l.getId()).isPresent()))
+                .map(l -> listingMapper.toResponse(l, examRepository.existsByListingId(l.getId())))
                 .collect(Collectors.toList());
     }
 
@@ -62,7 +62,7 @@ public class ListingServiceImpl implements ListingService {
     public ListingResponse getListing(String listingId) {
         Listing listing = listingRepository.findById(listingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found: " + listingId));
-        boolean hasExam = examRepository.findByListingId(listingId).isPresent();
+        boolean hasExam = examRepository.existsByListingId(listingId);
         return listingMapper.toResponse(listing, hasExam);
     }
 
@@ -77,7 +77,7 @@ public class ListingServiceImpl implements ListingService {
 
         listing.setStatus(ListingStatus.CLOSED);
         listingRepository.save(listing);
-        boolean hasExam = examRepository.findByListingId(listingId).isPresent();
+        boolean hasExam = examRepository.existsByListingId(listingId);
         return listingMapper.toResponse(listing, hasExam);
     }
 }

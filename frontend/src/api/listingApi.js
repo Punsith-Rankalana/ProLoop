@@ -11,4 +11,4 @@ export const getListing = (id) => client.get(`/listings/${id}`)
 
 export const closeListing = (id) => client.put(`/listings/${id}/close`)
 
-export const getMatches = (id) => client.get(`/listings/${id}/matches`)
+export const getMatches = (id, params = {}) => client.get(`/listings/${id}/matches`, { params })

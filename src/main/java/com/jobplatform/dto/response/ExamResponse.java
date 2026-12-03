@@ -17,6 +17,7 @@ public class ExamResponse {
     private String listingId;
     private String companyId;
     private String title;
+    private int version;
     private int timeLimitMinutes;
     private int questionCount;
     private Instant createdAt;

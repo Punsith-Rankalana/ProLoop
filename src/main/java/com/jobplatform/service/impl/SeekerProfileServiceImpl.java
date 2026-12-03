@@ -42,10 +42,12 @@ public class SeekerProfileServiceImpl
         return seekerProfileMapper.toResponse(profile);
     }
 
-    public SeekerProfileResponse attachCv(String userId, String cvUrl) {
+    public SeekerProfileResponse attachCv(String userId, String cvFileKey, String originalName) {
         SeekerProfile profile = seekerProfileRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Seeker profile not found for user: " + userId));
-        profile.setCvUrl(cvUrl);
+        profile.setCvFileKey(cvFileKey);
+        profile.setCvOriginalName(originalName);
+        profile.setCvUrl(null);
         seekerProfileRepository.save(profile);
         return seekerProfileMapper.toResponse(profile);
     }

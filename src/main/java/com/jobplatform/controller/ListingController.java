@@ -3,6 +3,7 @@ package com.jobplatform.controller;
 import com.jobplatform.dto.request.ListingRequest;
 import com.jobplatform.dto.response.ListingResponse;
 import com.jobplatform.dto.response.MatchedCandidateResponse;
+import com.jobplatform.dto.response.PageResponse;
 import com.jobplatform.model.Sector;
 import com.jobplatform.security.UserPrincipal;
 import com.jobplatform.service.ListingService;
@@ -66,10 +67,14 @@ public class ListingController {
         return ResponseEntity.ok(listingService.closeListing(id, principal.getId()));
     }
 
-    /** Company: get auto-matched candidates for a listing, ranked by score. */
+    /** Company: applicants of one of their own listings, ranked by score. Paginated. */
     @GetMapping("/{id}/matches")
     @PreAuthorize("hasRole('COMPANY')")
-    public ResponseEntity<List<MatchedCandidateResponse>> matches(@PathVariable String id) {
-        return ResponseEntity.ok(matchingService.findMatches(id));
+    public ResponseEntity<PageResponse<MatchedCandidateResponse>> matches(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(matchingService.findMatches(id, principal.getId(), page, size));
     }
 }
