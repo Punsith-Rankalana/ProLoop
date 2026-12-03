@@ -1,6 +1,9 @@
 package com.jobplatform.controller;
 
+import com.jobplatform.ai.ListingExtractionService;
+import com.jobplatform.dto.request.ExtractListingRequest;
 import com.jobplatform.dto.request.ListingRequest;
+import com.jobplatform.dto.response.ExtractListingResponse;
 import com.jobplatform.dto.response.ListingResponse;
 import com.jobplatform.dto.response.MatchedCandidateResponse;
 import com.jobplatform.dto.response.PageResponse;
@@ -25,6 +28,7 @@ public class ListingController {
 
     private final ListingService listingService;
     private final MatchingService matchingService;
+    private final ListingExtractionService extractionService;
 
     /** Company: create a new listing. */
     @PostMapping
@@ -34,6 +38,20 @@ public class ListingController {
             @Valid @RequestBody ListingRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(listingService.createListing(principal.getId(), request));
+    }
+
+    /**
+     * Company: optional "Fill from description". Returns an editable draft; nothing is saved. Uses one AI call only when
+     * the title or description changed since the last result for this draftKey. Manual posting never needs this.
+     */
+    @PostMapping("/extract")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<ExtractListingResponse> extract(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody ExtractListingRequest request) {
+        ListingExtractionService.Result r = extractionService.extract(principal.getId(), request.getDraftKey(),
+                request.getTitle(), request.getDescription(), request.getConfirmed());
+        return ResponseEntity.ok(new ExtractListingResponse(r.draft(), r.fromCache()));
     }
 
     /** Company: view their own listings. */

@@ -35,6 +35,9 @@ public class SeekerProfile {
 
     private List<String> skills;
 
+    /** Stable skill ids derived from skills (SkillRegistry). Source of truth for matching. */
+    private List<String> skillIds;
+
     private int yearsOfExperience;
 
     private List<Experience> experience;

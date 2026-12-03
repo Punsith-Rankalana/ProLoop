@@ -15,6 +15,7 @@ import org.bson.Document;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -45,6 +46,7 @@ import java.util.function.Function;
  */
 @Slf4j
 @Component
+@Order(1)
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.migration.enabled", havingValue = "true", matchIfMissing = true)
 public class Phase1DataMigration implements ApplicationRunner {
@@ -101,11 +103,9 @@ public class Phase1DataMigration implements ApplicationRunner {
     private void ensure(String collection, Document keys, String name, boolean unique) {
         CompoundIndexDefinition def = new CompoundIndexDefinition(keys);
         def.named(name);
-
         if (unique) {
             def.unique();
         }
-
         mongo.indexOps(collection).ensureIndex(def);
     }
 

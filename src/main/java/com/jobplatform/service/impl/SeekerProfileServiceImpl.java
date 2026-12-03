@@ -1,6 +1,5 @@
 package com.jobplatform.service.impl;
 
-import com.jobplatform.ai.EmbeddingIndexService;
 import com.jobplatform.dto.request.SeekerProfileRequest;
 import com.jobplatform.dto.response.SeekerProfileResponse;
 import com.jobplatform.exception.ResourceNotFoundException;
@@ -22,7 +21,6 @@ public class SeekerProfileServiceImpl
 
     private final SeekerProfileRepository seekerProfileRepository;
     private final SeekerProfileMapper seekerProfileMapper;
-    private final EmbeddingIndexService embeddingIndexService;
 
     @Override
     public SeekerProfileResponse createOrUpdateProfile(String userId, SeekerProfileRequest request) {
@@ -30,7 +28,7 @@ public class SeekerProfileServiceImpl
                 .orElse(SeekerProfile.builder().userId(userId).build());
 
         seekerProfileMapper.applyRequest(profile, request);
-        embeddingIndexService.refresh(profile); // best effort; skipped if the text did not change
+        // No embedding call here: saving a profile never waits on, or pays for, an AI request.
         seekerProfileRepository.save(profile);
         return seekerProfileMapper.toResponse(profile);
     }

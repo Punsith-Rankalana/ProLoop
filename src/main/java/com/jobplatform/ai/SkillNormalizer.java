@@ -1,5 +1,6 @@
 package com.jobplatform.ai;
 
+import com.jobplatform.skills.SkillRegistry;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
@@ -20,90 +21,12 @@ import java.util.regex.Pattern;
 @Component
 public class SkillNormalizer {
 
-    /** Keeps letters (any language), combining marks (Sinhala/Tamil vowel signs), digits, '+' and '#'. */
-    private static final Pattern NON_KEY_CHARS = Pattern.compile("[^\\p{L}\\p{M}\\p{N}+#]");
-
     /** Typo matching only applies to words at least this long, to avoid mysql/mssql style clashes. */
     private static final int MIN_TYPO_LENGTH = 6;
 
-    private static final Map<String, String> ALIASES = new HashMap<>();
-
-    static {
-        // JavaScript family
-        alias("js", "javascript");
-        alias("ecmascript", "javascript");
-        alias("es6", "javascript");
-        alias("ts", "typescript");
-
-        // Frameworks written with a ".js" suffix
-        alias("reactjs", "react");
-        alias("nodejs", "node");
-        alias("expressjs", "express");
-        alias("vuejs", "vue");
-        alias("nextjs", "next");
-        alias("nuxtjs", "nuxt");
-
-        // Languages
-        alias("py", "python");
-        alias("python3", "python");
-        alias("golang", "go");
-        alias("csharp", "c#");
-        alias("cpp", "c++");
-        alias("net", "dotnet");
-
-        // Databases
-        alias("postgres", "postgresql");
-        alias("postgre", "postgresql");
-        alias("mongo", "mongodb");
-        alias("mssql", "sqlserver");
-        alias("microsoftsqlserver", "sqlserver");
-
-        // Web basics
-        alias("html5", "html");
-        alias("css3", "css");
-        alias("tailwindcss", "tailwind");
-
-        // Cloud and devops
-        alias("k8s", "kubernetes");
-        alias("amazonwebservices", "aws");
-        alias("googlecloud", "gcp");
-        alias("googlecloudplatform", "gcp");
-        alias("microsoftazure", "azure");
-        alias("continuousintegration", "cicd");
-
-        // Concepts
-        alias("ml", "machinelearning");
-        alias("dl", "deeplearning");
-        alias("artificialintelligence", "ai");
-        alias("naturallanguageprocessing", "nlp");
-        alias("objectorientedprogramming", "oop");
-        alias("restapis", "restapi");
-        alias("restfulapi", "restapi");
-        alias("restfulapis", "restapi");
-        alias("rest", "restapi");
-
-        // Office tools common for students and freelancers
-        alias("msexcel", "excel");
-        alias("microsoftexcel", "excel");
-        alias("msword", "word");
-        alias("microsoftword", "word");
-        alias("adobephotoshop", "photoshop");
-    }
-
-    private static void alias(String from, String to) {
-        ALIASES.put(from, to);
-    }
-
     /** Internal comparison key for a skill. Empty string if the input has no usable characters. */
     public String canonical(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String key = NON_KEY_CHARS.matcher(raw.trim().toLowerCase(Locale.ROOT)).replaceAll("");
-        if (key.isEmpty()) {
-            return "";
-        }
-        return ALIASES.getOrDefault(key, key);
+        return SkillRegistry.canonical(raw); // aliases now live in SkillRegistry (stable ids)
     }
 
     /** Canonical keys for a list of skills, blanks removed. */
