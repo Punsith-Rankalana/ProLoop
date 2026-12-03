@@ -83,6 +83,14 @@ public class AiProperties {
 
     private int maxQueryLength = 500;
 
+    // ── Cost controls ─────────────────────────────────────────────────────────
+    /** "Fill from description": longest description sent to the model. */
+    private int extractionMaxDescriptionChars = 8000;
+    /** Bulk embedding of existing data is off by default. Normal search and saving never call the embedding API. */
+    private boolean bulkReindexEnabled = false;
+    /** Upper bound of items embedded by one reindex request, even when the caller asks for more. */
+    private int reindexMaxItemsPerRun = 100;
+
     // ── Match score weights (total = 100) ─────────────────────────────────────
 
     /** Skill points when no semantic score is available. */
