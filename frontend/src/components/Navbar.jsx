@@ -6,6 +6,7 @@ import NotificationBell from './NotificationBell'
 const SEEKER_NAV = [
   { label: 'Home',         icon: '🏠', to: '/dashboard' },
   { label: 'Browse',       icon: '🔍', to: '/listings' },
+  { label: 'Assistant',    icon: '💬', to: '/chat' },
   { label: 'Applications', icon: '📋', to: '/applications/my' },
   { label: 'Interviews',   icon: '📅', to: '/interviews/my' },
   { label: 'Assessments',  icon: '📝', to: '/exams/my' },

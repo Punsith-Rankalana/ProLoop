@@ -10,6 +10,7 @@ import CreateListingPage from './pages/CreateListingPage'
 import MyListingsPage from './pages/MyListingsPage'
 import ListingsPage from './pages/ListingsPage'
 import MatchesPage from './pages/MatchesPage'
+import ChatPage from './pages/ChatPage'
 import ListingDetailPage from './pages/ListingDetailPage'
 import MatchedCandidatesPage from './pages/MatchedCandidatesPage'
 import ListingApplicationsPage from './pages/ListingApplicationsPage'
@@ -56,6 +57,7 @@ export default function App() {
             {/* Seeker */}
             <Route path="/listings" element={<ListingsPage />} />
             <Route path="/matches" element={<MatchesPage />} />
+            <Route path="/chat" element={<ChatPage />} />
             <Route path="/listings/:id" element={<ListingDetailPage />} />
             <Route path="/listings/:listingId/exam" element={<TakeExamPage />} />
             <Route path="/applications/my" element={<MyApplicationsPage />} />

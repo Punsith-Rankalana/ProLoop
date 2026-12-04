@@ -36,6 +36,11 @@ public class ChatSession {
      */
     private List<String> messages;
 
+    /** Visible conversation for the rule-based chat. Older sessions only have "messages". */
+    private List<ChatTurn> turns;
+
+    private ChatState state;
+
     @CreatedDate
     private Instant createdAt;
 
