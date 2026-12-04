@@ -1,5 +1,6 @@
 package com.jobplatform.dto.response;
 
+import com.jobplatform.model.ApplicationStatus;
 import com.jobplatform.model.Sector;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -13,6 +14,9 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 public class MatchedCandidateResponse {
+    /** Applicants only: the application this row comes from. CV access goes through it. */
+    private String applicationId;
+    private ApplicationStatus status;
     private String userId;
     private String name;
     private List<String> skills;
@@ -20,6 +24,7 @@ public class MatchedCandidateResponse {
     private int matchScore;
     private int yearsOfExperience;
     private String githubLink;
-    private String cvUrl;
+    /** True when a CV was submitted with the application. Download via /api/cv/application/{applicationId}. */
+    private boolean hasCv;
     private List<Sector> preferredSectors;
 }

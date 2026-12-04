@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import ProfileSidebar from '../components/ProfileSidebar'
-import { getExamForListing, getAttempts } from '../api/examApi'
+import { getListingAttempts } from '../api/examApi'
 
 export default function ExamAttemptsPage() {
   const { listingId } = useParams()
@@ -11,12 +11,8 @@ export default function ExamAttemptsPage() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    getExamForListing(listingId)
-      .then((res) => {
-        const exam = res.data
-        if (!exam?.id) { setLoading(false); return }
-        return getAttempts(exam.id).then((r) => setAttempts(r.data))
-      })
+    getListingAttempts(listingId)
+      .then((r) => setAttempts(r.data))
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [listingId])
@@ -55,7 +51,7 @@ export default function ExamAttemptsPage() {
                   <div>
                     <div style={{ fontWeight: 600, fontFamily: 'var(--font-display)' }}>{attempt.seekerName}</div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
-                      {attempt.correctCount}/{attempt.totalQuestions} correct
+                      {attempt.correctCount}/{attempt.totalQuestions} correct{attempt.examVersion > 0 && ` · exam v${attempt.examVersion}`}
                       {attempt.submittedAt && ` · ${new Date(attempt.submittedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`}
                     </div>
                   </div>

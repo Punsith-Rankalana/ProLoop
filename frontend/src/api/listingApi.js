@@ -11,4 +11,7 @@ export const getListing = (id) => client.get(`/listings/${id}`)
 
 export const closeListing = (id) => client.put(`/listings/${id}/close`)
 
-export const getMatches = (id) => client.get(`/listings/${id}/matches`)
+export const getMatches = (id, params = {}) => client.get(`/listings/${id}/matches`, { params })
+
+/** Optional "Fill from description". Returns { draft, fromCache }. Nothing is saved. */
+export const extractListingDraft = (data) => client.post('/listings/extract', data)

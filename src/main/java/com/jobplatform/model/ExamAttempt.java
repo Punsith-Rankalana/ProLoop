@@ -31,6 +31,10 @@ public class ExamAttempt {
 
     private String listingId;
 
+    private int examVersion;
+
+    private String applicationId;
+
     /** Selected option index per question, same order as Exam.questions. */
     private List<Integer> answers;
 

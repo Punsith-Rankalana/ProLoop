@@ -12,6 +12,8 @@ public interface ExamAttemptRepository extends MongoRepository<ExamAttempt, Stri
 
     List<ExamAttempt> findByExamId(String examId);
 
+    List<ExamAttempt> findByListingId(String listingId);
+
     List<ExamAttempt> findBySeekerId(String seekerId);
 
     boolean existsByExamIdAndSeekerId(String examId, String seekerId);

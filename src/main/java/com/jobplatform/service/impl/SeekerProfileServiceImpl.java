@@ -1,6 +1,5 @@
 package com.jobplatform.service.impl;
 
-import com.jobplatform.ai.EmbeddingIndexService;
 import com.jobplatform.dto.request.SeekerProfileRequest;
 import com.jobplatform.dto.response.SeekerProfileResponse;
 import com.jobplatform.exception.ResourceNotFoundException;
@@ -22,7 +21,6 @@ public class SeekerProfileServiceImpl
 
     private final SeekerProfileRepository seekerProfileRepository;
     private final SeekerProfileMapper seekerProfileMapper;
-    private final EmbeddingIndexService embeddingIndexService;
 
     @Override
     public SeekerProfileResponse createOrUpdateProfile(String userId, SeekerProfileRequest request) {
@@ -30,7 +28,7 @@ public class SeekerProfileServiceImpl
                 .orElse(SeekerProfile.builder().userId(userId).build());
 
         seekerProfileMapper.applyRequest(profile, request);
-        embeddingIndexService.refresh(profile); // best effort; skipped if the text did not change
+        // No embedding call here: saving a profile never waits on, or pays for, an AI request.
         seekerProfileRepository.save(profile);
         return seekerProfileMapper.toResponse(profile);
     }
@@ -42,10 +40,12 @@ public class SeekerProfileServiceImpl
         return seekerProfileMapper.toResponse(profile);
     }
 
-    public SeekerProfileResponse attachCv(String userId, String cvUrl) {
+    public SeekerProfileResponse attachCv(String userId, String cvFileKey, String originalName) {
         SeekerProfile profile = seekerProfileRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Seeker profile not found for user: " + userId));
-        profile.setCvUrl(cvUrl);
+        profile.setCvFileKey(cvFileKey);
+        profile.setCvOriginalName(originalName);
+        profile.setCvUrl(null);
         seekerProfileRepository.save(profile);
         return seekerProfileMapper.toResponse(profile);
     }

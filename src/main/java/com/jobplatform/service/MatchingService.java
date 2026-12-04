@@ -1,21 +1,14 @@
 package com.jobplatform.service;
 
 import com.jobplatform.dto.response.MatchedCandidateResponse;
-
-import java.util.List;
+import com.jobplatform.dto.response.PageResponse;
 
 public interface MatchingService {
 
     /**
-     * Returns all seeker profiles that have at least one skill match against
-     * the listing, sorted by match score descending.
-     *
-     * Score breakdown (100 pts total):
-     *   60 pts — skill overlap: 60 × (matchedSkills / requiredSkills)
-     *   20 pts — sector preference: seeker has the listing's sector in preferredSectors
-     *   20 pts — experience: seeker.yearsOfExperience >= listing.requiredExperienceYears
-     *
-     * Candidates with a score of 0 are excluded.
+     * Ranks the applicants of one vacancy (rejected ones left out) by the match score stored on their application.
+     * Only the company that owns the vacancy may call this; anyone else gets "not found".
+     * It never scans seekers who did not apply. Order: score desc, applied time asc, id asc.
      */
-    List<MatchedCandidateResponse> findMatches(String listingId);
+    PageResponse<MatchedCandidateResponse> findMatches(String listingId, String companyId, int page, int size);
 }
