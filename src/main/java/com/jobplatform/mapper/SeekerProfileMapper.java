@@ -21,6 +21,9 @@ public class SeekerProfileMapper {
         profile.setSkillIds(com.jobplatform.skills.SkillRegistry.idsOf(profile.getSkills()));
         profile.setYearsOfExperience(request.getYearsOfExperience());
         profile.setPreferredSectors(request.getPreferredSectors() != null ? request.getPreferredSectors() : Collections.emptyList());
+        profile.setCountry(request.getCountry() == null || request.getCountry().isBlank() ? null : request.getCountry().trim());
+        profile.setCity(request.getCity() == null || request.getCity().isBlank() ? null : request.getCity().trim());
+        profile.setCoursework(request.getCoursework() != null ? request.getCoursework() : Collections.emptyList());
         profile.setGithubLink(request.getGithubLink());
 
         List<Experience> experience = request.getExperience() == null
@@ -45,6 +48,9 @@ public class SeekerProfileMapper {
                 .githubLink(profile.getGithubLink())
                 .cvUrl(profile.getCvFileKey() != null ? "/cv/me" : null)
                 .preferredSectors(profile.getPreferredSectors())
+                .country(profile.getCountry())
+                .city(profile.getCity())
+                .coursework(profile.getCoursework())
                 .build();
     }
 

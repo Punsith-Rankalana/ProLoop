@@ -84,7 +84,8 @@ public final class SkillRegistry {
         skill("junit", "JUnit");
         skill("testng", "TestNG");
         skill("jira", "Jira");
-        skill("apitesting", "API Testing", "api test", "rest api testing", "testing apis");
+        skill("apitesting", "API Testing", "api test", "rest api testing", "testing apis", "tested apis", "test apis",
+                "testing rest apis", "tested rest apis");
         skill("manualtesting", "Manual Testing", "manual qa");
         skill("testautomation", "Test Automation", "automation testing", "automated testing");
         skill("regressiontesting", "Regression Testing");
