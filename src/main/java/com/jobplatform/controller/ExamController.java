@@ -1,7 +1,10 @@
 package com.jobplatform.controller;
 
+import com.jobplatform.dto.request.AssignExamRequest;
 import com.jobplatform.dto.request.ExamRequest;
 import com.jobplatform.dto.request.SubmitAttemptRequest;
+import com.jobplatform.dto.response.AssignExamResponse;
+import com.jobplatform.dto.response.ExamAssignmentResponse;
 import com.jobplatform.dto.response.ExamAttemptResponse;
 import com.jobplatform.dto.response.ExamResponse;
 import com.jobplatform.security.UserPrincipal;
@@ -24,7 +27,7 @@ public class ExamController {
 
     private final ExamService examService;
 
-    /** Company: create or replace an exam for a listing. */
+    /** Company: save an exam for a listing as a new version. Earlier versions are kept. */
     @PostMapping("/listing/{listingId}")
     @PreAuthorize("hasRole('COMPANY')")
     public ResponseEntity<ExamResponse> create(
@@ -46,12 +49,43 @@ public class ExamController {
                 .orElse(ResponseEntity.ok(Map.of("hasExam", false)));
     }
 
-    /** Any authenticated user: get the exam for a listing (correct answers masked for seekers). */
+    /** Seeker: the exam assigned to them for this listing (correct answers masked). No assignment, no exam. */
     @GetMapping("/listing/{listingId}")
-    public ResponseEntity<?> getExamForListing(@PathVariable String listingId) {
-        return examService.getExamForListing(listingId)
+    @PreAuthorize("hasAnyRole('STUDENT', 'FREELANCER')")
+    public ResponseEntity<?> getExamForListing(
+            @PathVariable String listingId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return examService.getExamForSeeker(listingId, principal.getId())
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElse(ResponseEntity.ok(Map.of("hasExam", false)));
+    }
+
+    /** Company: assign the newest exam version to shortlisted applicants of one of their listings. */
+    @PostMapping("/listing/{listingId}/assignments")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<AssignExamResponse> assign(
+            @PathVariable String listingId,
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody AssignExamRequest request) {
+        return ResponseEntity.ok(examService.assignExam(principal.getId(), listingId, request));
+    }
+
+    /** Company: who has been assigned the exam for this listing, and whether they submitted. */
+    @GetMapping("/listing/{listingId}/assignments")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<List<ExamAssignmentResponse>> assignments(
+            @PathVariable String listingId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(examService.getAssignments(listingId, principal.getId()));
+    }
+
+    /** Company: all attempts for a listing across every exam version. */
+    @GetMapping("/listing/{listingId}/attempts")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<List<ExamAttemptResponse>> listingAttempts(
+            @PathVariable String listingId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(examService.getAttemptsForListing(listingId, principal.getId()));
     }
 
     /** Seeker: submit answers. Auto-scored immediately. */

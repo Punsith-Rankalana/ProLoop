@@ -1,3 +1,4 @@
+import { useAuth } from '../context/AuthContext'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -12,6 +13,7 @@ const SECTOR_COLORS = {
 }
 
 export default function ListingsPage() {
+  const { user } = useAuth()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [listings, setListings] = useState([])
@@ -95,6 +97,9 @@ export default function ListingsPage() {
               {loading ? 'Loading…' : `${filteredListings.length} open listing${filteredListings.length !== 1 ? 's' : ''}`}
               {activeSector !== 'ALL' && ` · ${activeSector.charAt(0) + activeSector.slice(1).toLowerCase()}`}
             </h2>
+            {(user?.role === 'STUDENT' || user?.role === 'FREELANCER') && (
+              <button className="btn btn--outline btn--sm" onClick={() => navigate('/matches')}>Best matches for me</button>
+            )}
           </div>
 
           {!loading && filteredListings.length === 0 && (

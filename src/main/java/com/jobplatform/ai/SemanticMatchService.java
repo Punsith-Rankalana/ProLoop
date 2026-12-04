@@ -1,6 +1,10 @@
 package com.jobplatform.ai;
 
+import com.jobplatform.matching.MatchingProperties;
+import com.jobplatform.matching.SearchFilters;
+import com.jobplatform.matching.VacancyRetriever;
 import com.jobplatform.model.Listing;
+import com.jobplatform.skills.SkillRegistry;
 import com.jobplatform.model.ListingStatus;
 import com.jobplatform.model.Sector;
 import com.jobplatform.model.SeekerProfile;
@@ -9,7 +13,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Ranks open listings by meaning, not only by exact words.
@@ -33,6 +42,8 @@ public class SemanticMatchService {
     private final MatchScorer scorer;
     private final QueryTextAnalyzer analyzer;
     private final AiProperties props;
+    private final VacancyRetriever retriever;
+    private final MatchingProperties matchingProps;
 
     /** Remembers recent query vectors so repeated searches cost nothing. */
     private final Map<String, double[]> queryCache = Collections.synchronizedMap(
@@ -52,11 +63,19 @@ public class SemanticMatchService {
     }
 
     /**
+     * How one seeker fits one listing.
+     *
+     * @param relevance topic relevance 0..1 from embeddings, or null in keyword mode
+     */
+    public record Explanation(MatchScorer.MatchResult match, Double relevance, String mode) {
+    }
+
+    /**
      * @param seeker the caller's profile, or null. Supplies preferred sectors, and years of experience
      *               when the query does not state any.
      */
     public Outcome search(String query, SeekerProfile seeker, Sector sector, int limit) {
-        List<Listing> listings = openListings(sector);
+        List<Listing> listings = boundedListings(sector, seeker, query);
 
         int years = analyzer.extractYears(query)
                 .orElse(seeker == null ? 0 : seeker.getYearsOfExperience());
@@ -83,7 +102,7 @@ public class SemanticMatchService {
 
     /** The seeker's saved profile against every open listing. */
     public Outcome recommend(SeekerProfile seeker, Sector sector, int limit) {
-        List<Listing> listings = openListings(sector);
+        List<Listing> listings = boundedListings(sector, seeker, null);
         boolean semantic = embeddings.isEnabled() && seeker.getEmbedding() != null;
 
         List<RankedListing> ranked = new ArrayList<>();
@@ -92,6 +111,15 @@ public class SemanticMatchService {
             consider(ranked, listing, seeker, raw);
         }
         return finish(semantic ? "semantic" : "keyword", ranked, limit);
+    }
+
+    /** Score breakdown for one seeker and one listing, used by the chat agent's explain_match tool. */
+    public Explanation explain(SeekerProfile seeker, Listing listing) {
+        boolean semantic = embeddings.isEnabled() && seeker.getEmbedding() != null && listing.getEmbedding() != null;
+        Double raw = semantic ? rawSimilarity(seeker.getEmbedding(), listing.getEmbedding()) : null;
+        Double relevance = raw == null ? null : rescale(raw, props.getSemanticFloor(), props.getSemanticCeiling());
+        MatchScorer.MatchResult match = scorer.score(seeker, listing, relevance);
+        return new Explanation(match, relevance, relevance == null ? "keyword" : "semantic");
     }
 
     // ── internals ─────────────────────────────────────────────────────────────
@@ -124,10 +152,15 @@ public class SemanticMatchService {
         return r.similarity() == null ? -1.0 : r.similarity();
     }
 
-    private List<Listing> openListings(Sector sector) {
-        return sector == null
-                ? listingRepository.findByStatus(ListingStatus.OPEN)
-                : listingRepository.findBySectorAndStatus(sector, ListingStatus.OPEN);
+    /**
+     * Semantic ranking only ever sees a bounded shortlist from indexed lookups (never every open listing). Vectors are
+     * loaded for those few documents only.
+     */
+    private List<Listing> boundedListings(Sector sector, SeekerProfile seeker, String queryText) {
+        List<String> skillIds = seeker == null ? List.of()
+                : (seeker.getSkillIds() != null ? seeker.getSkillIds() : SkillRegistry.idsOf(seeker.getSkills()));
+        return retriever.shortlist(new VacancyRetriever.Request(skillIds, List.of(), queryText,
+                new SearchFilters(sector, null, null, null), null, true, matchingProps.getShortlistSize()));
     }
 
     private double[] embedQuery(String query) {

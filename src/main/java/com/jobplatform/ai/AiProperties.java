@@ -25,14 +25,46 @@ public class AiProperties {
 
     private String baseUrl = "https://generativelanguage.googleapis.com/v1beta";
 
-    /** Embedding model name, from Google's embeddings docs. */
+    // ── Embeddings (search) ───────────────────────────────────────────────────
+
     private String embeddingModel = "gemini-embedding-001";
 
     /** Google recommends 768, 1536 or 3072. 768 keeps the MongoDB documents small. */
     private int embeddingDimensions = 768;
 
-    /** Connect and read timeout for each Gemini call. */
+    /** Connect and read timeout for each embedding call. */
     private int timeoutSeconds = 8;
+
+    // ── Chat agent ────────────────────────────────────────────────────────────
+
+    /**
+     * Gemini model used by the chat agent. Google retires and renames models often
+     * (gemini-2.5-flash is scheduled to shut down on 1 December 2026), so check
+     * https://ai.google.dev/gemini-api/docs/deprecations and override this in
+     * application.yml (app.ai.chat-model) rather than editing code.
+     */
+    private String chatModel = "gemini-3.8-flash";
+
+    /** Chat calls can take longer because the model may think before answering. */
+    private int chatTimeoutSeconds = 90;
+
+    /**
+     * How hard Gemini 3 models think before answering: minimal, low, medium or high.
+     * They think a lot by default, which made chat replies take over 40 seconds, so the default is "low".
+     * Set it to an empty string to send nothing (for models that do not support the setting).
+     */
+    private String chatThinkingLevel = "low";
+
+    /** Includes the model's thinking tokens, so keep it generous. */
+    private int chatMaxOutputTokens = 4096;
+
+    /** Maximum tool-calling rounds the agent may take per user message. */
+    private int maxToolSteps = 5;
+
+    /** How many of the user's most recent questions are kept in a session's history. */
+    private int maxHistoryTurns = 10;
+
+    private int maxMessageChars = 2000;
 
     // ── Search behaviour ──────────────────────────────────────────────────────
 
@@ -46,13 +78,18 @@ public class AiProperties {
     /** Raw cosine similarity at or above this counts as a perfect semantic match (relevance 1). */
     private double semanticCeiling = 0.85;
 
-    /** AI searches allowed per user per minute (each one is a paid or quota-limited API call). */
+    /** AI searches and chat messages allowed per user per minute (each is a paid or quota-limited API call). */
     private int rateLimitPerMinute = 20;
 
     private int maxQueryLength = 500;
 
-    /** Maximum tool-calling steps the chat agent may take per message (Phase 3). */
-    private int maxToolSteps = 5;
+    // ── Cost controls ─────────────────────────────────────────────────────────
+    /** "Fill from description": longest description sent to the model. */
+    private int extractionMaxDescriptionChars = 8000;
+    /** Bulk embedding of existing data is off by default. Normal search and saving never call the embedding API. */
+    private boolean bulkReindexEnabled = false;
+    /** Upper bound of items embedded by one reindex request, even when the caller asks for more. */
+    private int reindexMaxItemsPerRun = 100;
 
     // ── Match score weights (total = 100) ─────────────────────────────────────
 

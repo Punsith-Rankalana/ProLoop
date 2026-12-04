@@ -4,7 +4,7 @@ import Navbar from '../components/Navbar'
 import ProfileSidebar from '../components/ProfileSidebar'
 import { getMatches, getListing } from '../api/listingApi'
 import { getSeekerRatings } from '../api/ratingApi'
-import { API_ORIGIN } from '../api/client'
+import { openCv } from '../api/cvApi'
 
 export default function MatchedCandidatesPage() {
   const { id } = useParams()
@@ -13,22 +13,40 @@ export default function MatchedCandidatesPage() {
   const [candidates, setCandidates] = useState([])
   const [ratingsMap, setRatingsMap] = useState({})
   const [loading, setLoading] = useState(true)
+  const [pageInfo, setPageInfo] = useState({ page: 0, hasMore: false })
+  const [loadingMore, setLoadingMore] = useState(false)
 
   useEffect(() => {
-    Promise.all([getListing(id), getMatches(id)])
+    Promise.all([getListing(id), getMatches(id, { page: 0, size: 20 })])
       .then(([lr, mr]) => {
         setListing(lr.data)
-        const cands = mr.data
-        setCandidates(cands)
-        Promise.allSettled(cands.map((c) => getSeekerRatings(c.userId))).then((results) => {
-          const map = {}
-          results.forEach((r, i) => { if (r.status === 'fulfilled') map[cands[i].userId] = r.value.data })
-          setRatingsMap(map)
-        })
+        setCandidates(mr.data.items)
+        setPageInfo({ page: mr.data.page, hasMore: mr.data.hasMore })
+        loadRatings(mr.data.items)
       })
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [id])
+
+  const loadRatings = (cands) => {
+    Promise.allSettled(cands.map((c) => getSeekerRatings(c.userId))).then((results) => {
+      setRatingsMap((prev) => {
+        const map = { ...prev }
+        results.forEach((r, i) => { if (r.status === 'fulfilled') map[cands[i].userId] = r.value.data })
+        return map
+      })
+    })
+  }
+
+  const loadMore = async () => {
+    setLoadingMore(true)
+    try {
+      const res = await getMatches(id, { page: pageInfo.page + 1, size: 20 })
+      setCandidates((prev) => [...prev, ...res.data.items.filter((n) => !prev.some((p) => p.applicationId === n.applicationId))])
+      setPageInfo({ page: res.data.page, hasMore: res.data.hasMore })
+      loadRatings(res.data.items)
+    } catch {} finally { setLoadingMore(false) }
+  }
 
   return (
     <>
@@ -47,7 +65,7 @@ export default function MatchedCandidatesPage() {
           )}
 
           <div style={{ display: 'flex', gap: '4px', marginBottom: '16px', borderBottom: '1px solid var(--border)' }}>
-            {[{ label: 'Applications', path: `/listings/${id}/applications` }, { label: 'Auto-Matches', path: `/listings/${id}/matches` }].map((tab) => {
+            {[{ label: 'Applications', path: `/listings/${id}/applications` }, { label: 'Ranked Applicants', path: `/listings/${id}/matches` }].map((tab) => {
               const active = window.location.pathname === tab.path
               return (
                 <button key={tab.label} onClick={() => navigate(tab.path)}
@@ -62,12 +80,12 @@ export default function MatchedCandidatesPage() {
 
           {!loading && candidates.length === 0 && (
             <div className="card" style={{ padding: '48px', textAlign: 'center' }}>
-              <p style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>No matches found yet.</p>
+              <p style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>No applicants to rank yet.</p>
             </div>
           )}
 
           {candidates.map((c, i) => (
-            <div key={c.userId} className="feed-card" style={{ cursor: 'default', marginBottom: '8px' }}>
+            <div key={c.applicationId} className="feed-card" style={{ cursor: 'default', marginBottom: '8px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px', gap: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'var(--primary-soft)', color: 'var(--primary)', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -102,10 +120,16 @@ export default function MatchedCandidatesPage() {
 
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 {c.githubLink && <a href={c.githubLink} target="_blank" rel="noreferrer" className="btn btn--ghost btn--sm">GitHub ↗</a>}
-                {c.cvUrl && <a href={`${API_ORIGIN}${c.cvUrl}`} target="_blank" rel="noreferrer" className="btn btn--ghost btn--sm">CV ↗</a>}
+                {c.hasCv && <button className="btn btn--ghost btn--sm" onClick={() => openCv(`/cv/application/${c.applicationId}`).catch(() => {})}>CV ↗</button>}
               </div>
             </div>
           ))}
+
+          {pageInfo.hasMore && (
+            <button className="btn btn--outline" style={{ marginTop: '8px' }} onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? 'Loading…' : 'Load more'}
+            </button>
+          )}
         </div>
       </div>
     </>

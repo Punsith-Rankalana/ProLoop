@@ -22,4 +22,7 @@ public class SeekerProfileResponse {
     private String githubLink;
     private String cvUrl;
     private List<Sector> preferredSectors;
+    private String country;
+    private String city;
+    private List<String> coursework;
 }

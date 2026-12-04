@@ -1,4 +1,4 @@
-# TrackPoint
+# ProLoop
 
 A multi-track hiring platform for **Jobs**, **Internships**, and **Freelance** work — connecting students, freelancers, and companies.
 

@@ -18,8 +18,12 @@ public class SeekerProfileMapper {
 
     public void applyRequest(SeekerProfile profile, SeekerProfileRequest request) {
         profile.setSkills(request.getSkills() != null ? request.getSkills() : Collections.emptyList());
+        profile.setSkillIds(com.jobplatform.skills.SkillRegistry.idsOf(profile.getSkills()));
         profile.setYearsOfExperience(request.getYearsOfExperience());
         profile.setPreferredSectors(request.getPreferredSectors() != null ? request.getPreferredSectors() : Collections.emptyList());
+        profile.setCountry(request.getCountry() == null || request.getCountry().isBlank() ? null : request.getCountry().trim());
+        profile.setCity(request.getCity() == null || request.getCity().isBlank() ? null : request.getCity().trim());
+        profile.setCoursework(request.getCoursework() != null ? request.getCoursework() : Collections.emptyList());
         profile.setGithubLink(request.getGithubLink());
 
         List<Experience> experience = request.getExperience() == null
@@ -42,8 +46,11 @@ public class SeekerProfileMapper {
                 .experience(profile.getExperience())
                 .projects(profile.getProjects())
                 .githubLink(profile.getGithubLink())
-                .cvUrl(profile.getCvUrl())
+                .cvUrl(profile.getCvFileKey() != null ? "/cv/me" : null)
                 .preferredSectors(profile.getPreferredSectors())
+                .country(profile.getCountry())
+                .city(profile.getCity())
+                .coursework(profile.getCoursework())
                 .build();
     }
 

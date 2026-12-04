@@ -18,6 +18,7 @@ public class ExamAttemptResponse {
     private String seekerId;
     private String seekerName;
     private String listingId;
+    private int examVersion;
     private String listingTitle;
     private List<Integer> answers;
     private int score;
