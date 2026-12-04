@@ -1,6 +1,10 @@
 package com.jobplatform.ai;
 
+import com.jobplatform.matching.MatchingProperties;
+import com.jobplatform.matching.SearchFilters;
+import com.jobplatform.matching.VacancyRetriever;
 import com.jobplatform.model.Listing;
+import com.jobplatform.skills.SkillRegistry;
 import com.jobplatform.model.ListingStatus;
 import com.jobplatform.model.Sector;
 import com.jobplatform.model.SeekerProfile;
@@ -38,6 +42,8 @@ public class SemanticMatchService {
     private final MatchScorer scorer;
     private final QueryTextAnalyzer analyzer;
     private final AiProperties props;
+    private final VacancyRetriever retriever;
+    private final MatchingProperties matchingProps;
 
     /** Remembers recent query vectors so repeated searches cost nothing. */
     private final Map<String, double[]> queryCache = Collections.synchronizedMap(
@@ -69,7 +75,7 @@ public class SemanticMatchService {
      *               when the query does not state any.
      */
     public Outcome search(String query, SeekerProfile seeker, Sector sector, int limit) {
-        List<Listing> listings = openListings(sector);
+        List<Listing> listings = boundedListings(sector, seeker, query);
 
         int years = analyzer.extractYears(query)
                 .orElse(seeker == null ? 0 : seeker.getYearsOfExperience());
@@ -96,7 +102,7 @@ public class SemanticMatchService {
 
     /** The seeker's saved profile against every open listing. */
     public Outcome recommend(SeekerProfile seeker, Sector sector, int limit) {
-        List<Listing> listings = openListings(sector);
+        List<Listing> listings = boundedListings(sector, seeker, null);
         boolean semantic = embeddings.isEnabled() && seeker.getEmbedding() != null;
 
         List<RankedListing> ranked = new ArrayList<>();
@@ -146,10 +152,15 @@ public class SemanticMatchService {
         return r.similarity() == null ? -1.0 : r.similarity();
     }
 
-    private List<Listing> openListings(Sector sector) {
-        return sector == null
-                ? listingRepository.findByStatus(ListingStatus.OPEN)
-                : listingRepository.findBySectorAndStatus(sector, ListingStatus.OPEN);
+    /**
+     * Semantic ranking only ever sees a bounded shortlist from indexed lookups (never every open listing). Vectors are
+     * loaded for those few documents only.
+     */
+    private List<Listing> boundedListings(Sector sector, SeekerProfile seeker, String queryText) {
+        List<String> skillIds = seeker == null ? List.of()
+                : (seeker.getSkillIds() != null ? seeker.getSkillIds() : SkillRegistry.idsOf(seeker.getSkills()));
+        return retriever.shortlist(new VacancyRetriever.Request(skillIds, List.of(), queryText,
+                new SearchFilters(sector, null, null, null), null, true, matchingProps.getShortlistSize()));
     }
 
     private double[] embedQuery(String query) {

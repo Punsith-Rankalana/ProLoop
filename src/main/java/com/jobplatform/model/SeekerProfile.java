@@ -56,6 +56,13 @@ public class SeekerProfile {
 
     private List<Sector> preferredSectors;
 
+    /** Where the seeker lives. Used to check remote eligibility and on-site / hybrid locations. */
+    private String country;
+    private String city;
+
+    /** Relevant courses. Counts as evidence for internships and entry-level roles. */
+    private List<String> coursework;
+
     @CreatedDate
     private Instant createdAt;
 

@@ -10,7 +10,7 @@ import { openCv } from '../api/cvApi'
 const ALL_SECTORS = ['JOB', 'INTERNSHIP', 'FREELANCING']
 
 export default function SeekerProfilePage() {
-  const [form, setForm] = useState({ skills: [], yearsOfExperience: 0, experience: [], projects: [], githubLink: '', preferredSectors: [] })
+  const [form, setForm] = useState({ skills: [], yearsOfExperience: 0, experience: [], projects: [], githubLink: '', preferredSectors: [], country: '', city: '', coursework: [] })
   const [cvFile, setCvFile] = useState(null)
   const [cvUrl, setCvUrl] = useState('')
   const [saving, setSaving] = useState(false)
@@ -21,7 +21,7 @@ export default function SeekerProfilePage() {
   useEffect(() => {
     getMyProfile().then((res) => {
       const p = res.data
-      setForm({ skills: p.skills || [], yearsOfExperience: p.yearsOfExperience || 0, experience: p.experience || [], projects: p.projects || [], githubLink: p.githubLink || '', preferredSectors: p.preferredSectors || [] })
+      setForm({ skills: p.skills || [], yearsOfExperience: p.yearsOfExperience || 0, experience: p.experience || [], projects: p.projects || [], githubLink: p.githubLink || '', preferredSectors: p.preferredSectors || [], country: p.country || '', city: p.city || '', coursework: p.coursework || [] })
       setCvUrl(p.cvUrl || '')
     }).catch(() => {})
   }, [])
@@ -76,6 +76,25 @@ export default function SeekerProfilePage() {
                   className={`sector-toggle${form.preferredSectors.includes(s) ? ' sector-toggle--active' : ''}`}
                   onClick={() => toggleSector(s)}>{s}</button>
               ))}
+            </div>
+          </div>
+
+          <div className="card" style={{ padding: '20px', marginBottom: '8px' }}>
+            <div className="card__title">Location &amp; coursework</div>
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+              <div className="field" style={{ flex: 1, minWidth: '160px' }}>
+                <label>Country</label>
+                <input value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} placeholder="e.g. Sri Lanka" />
+              </div>
+              <div className="field" style={{ flex: 1, minWidth: '160px' }}>
+                <label>City</label>
+                <input value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} placeholder="e.g. Colombo" />
+              </div>
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label>Relevant coursework</label>
+              <TagInput value={form.coursework} onChange={(v) => setForm((f) => ({ ...f, coursework: v }))} placeholder="e.g. Software Testing…" />
+              <span className="field-hint">Counts as evidence for internships and entry-level roles.</span>
             </div>
           </div>
 
