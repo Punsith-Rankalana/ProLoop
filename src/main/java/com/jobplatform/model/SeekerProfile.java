@@ -35,6 +35,9 @@ public class SeekerProfile {
 
     private List<String> skills;
 
+    /** Stable skill ids derived from skills (SkillRegistry). Source of truth for matching. */
+    private List<String> skillIds;
+
     private int yearsOfExperience;
 
     private List<Experience> experience;
@@ -43,9 +46,22 @@ public class SeekerProfile {
 
     private String githubLink;
 
+    /** Legacy public URL. Cleared by the migration; new CVs use cvFileKey. */
     private String cvUrl;
 
+    /** Key of the private CV file ("cv/<uuid>.pdf"). Files are never deleted or overwritten on replacement. */
+    private String cvFileKey;
+
+    private String cvOriginalName;
+
     private List<Sector> preferredSectors;
+
+    /** Where the seeker lives. Used to check remote eligibility and on-site / hybrid locations. */
+    private String country;
+    private String city;
+
+    /** Relevant courses. Counts as evidence for internships and entry-level roles. */
+    private List<String> coursework;
 
     @CreatedDate
     private Instant createdAt;

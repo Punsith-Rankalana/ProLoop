@@ -19,4 +19,13 @@ public class SeekerProfileRequest {
     private String githubLink;
 
     private List<Sector> preferredSectors;
+
+    @jakarta.validation.constraints.Size(max = 80)
+    private String country;
+
+    @jakarta.validation.constraints.Size(max = 80)
+    private String city;
+
+    @jakarta.validation.constraints.Size(max = 30)
+    private List<@jakarta.validation.constraints.Size(max = 120) String> coursework;
 }

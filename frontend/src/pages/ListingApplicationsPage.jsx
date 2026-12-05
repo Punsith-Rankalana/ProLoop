@@ -5,7 +5,8 @@ import ProfileSidebar from '../components/ProfileSidebar'
 import ScheduleInterviewModal from '../components/ScheduleInterviewModal'
 import { getListing } from '../api/listingApi'
 import { getListingApplications, updateApplicationStatus } from '../api/applicationApi'
-import { API_ORIGIN } from '../api/client'
+import { openCv } from '../api/cvApi'
+import { getExamAssignments, assignExam } from '../api/examApi'
 
 export default function ListingApplicationsPage() {
   const { id } = useParams()
@@ -15,13 +16,47 @@ export default function ListingApplicationsPage() {
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState(null)
   const [scheduling, setScheduling] = useState(null)
+  const [pageInfo, setPageInfo] = useState({ page: 0, hasMore: false, total: 0 })
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [assignments, setAssignments] = useState({}) // applicationId -> assignment
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
-    Promise.all([getListing(id), getListingApplications(id)])
-      .then(([lr, ar]) => { setListing(lr.data); setApplications(ar.data) })
+    Promise.all([getListing(id), getListingApplications(id, { page: 0, size: 20 })])
+      .then(([lr, ar]) => {
+        setListing(lr.data)
+        setApplications(ar.data.items)
+        setPageInfo({ page: ar.data.page, hasMore: ar.data.hasMore, total: ar.data.totalItems })
+      })
       .catch(() => {})
       .finally(() => setLoading(false))
+    getExamAssignments(id)
+      .then((r) => setAssignments(Object.fromEntries(r.data.filter((a) => a.applicationId).map((a) => [a.applicationId, a]))))
+      .catch(() => {})
   }, [id])
+
+  const loadMore = async () => {
+    setLoadingMore(true)
+    try {
+      const res = await getListingApplications(id, { page: pageInfo.page + 1, size: 20 })
+      setApplications((prev) => [...prev, ...res.data.items.filter((n) => !prev.some((p) => p.id === n.id))])
+      setPageInfo({ page: res.data.page, hasMore: res.data.hasMore, total: res.data.totalItems })
+    } catch {} finally { setLoadingMore(false) }
+  }
+
+  const handleAssign = async (app) => {
+    setNotice('')
+    try {
+      const res = await assignExam(id, [app.id])
+      const done = res.data.assigned[0]
+      if (done) {
+        setAssignments((prev) => ({ ...prev, [app.id]: done }))
+        setNotice(`Assessment assigned to ${app.seekerName}.`)
+      } else {
+        setNotice(res.data.skipped[0]?.reason || 'Could not assign the assessment.')
+      }
+    } catch { setNotice('Could not assign the assessment.') }
+  }
 
   const handleStatus = async (appId, status) => {
     setUpdating(appId)
@@ -55,12 +90,12 @@ export default function ListingApplicationsPage() {
             </h2>
           )}
           <p style={{ fontSize: '0.85rem', color: 'var(--ink-muted)', marginBottom: '16px' }}>
-            {applications.length} applicant{applications.length !== 1 ? 's' : ''}
+            {pageInfo.total} applicant{pageInfo.total !== 1 ? 's' : ''}
           </p>
 
           {/* Tabs */}
           <div style={{ display: 'flex', gap: '4px', marginBottom: '16px', borderBottom: '1px solid var(--border)' }}>
-            {[{ label: 'Applications', path: `/listings/${id}/applications` }, { label: 'Auto-Matches', path: `/listings/${id}/matches` }].map((tab) => {
+            {[{ label: 'Applications', path: `/listings/${id}/applications` }, { label: 'Ranked Applicants', path: `/listings/${id}/matches` }].map((tab) => {
               const active = window.location.pathname === tab.path
               return (
                 <button key={tab.label} onClick={() => navigate(tab.path)}
@@ -71,6 +106,7 @@ export default function ListingApplicationsPage() {
             })}
           </div>
 
+          {notice && <div className="success-banner">{notice}</div>}
           {loading && <p style={{ color: 'var(--ink-muted)' }}>Loading…</p>}
 
           {!loading && applications.length === 0 && (
@@ -126,10 +162,19 @@ export default function ListingApplicationsPage() {
                   <button className="btn btn--danger btn--sm" onClick={() => handleStatus(app.id, 'REJECTED')} disabled={updating === app.id}>Reject</button>
                 )}
                 {app.githubLink && <a href={app.githubLink} target="_blank" rel="noreferrer" className="btn btn--ghost btn--sm">GitHub ↗</a>}
-                {app.cvUrl && <a href={`${API_ORIGIN}${app.cvUrl}`} target="_blank" rel="noreferrer" className="btn btn--ghost btn--sm">CV ↗</a>}
+                {app.status === 'SHORTLISTED' && listing?.hasExam && (assignments[app.id]
+                  ? <span className="exam-badge">📝 {assignments[app.id].status === 'SUBMITTED' ? 'Exam submitted' : 'Exam assigned'}</span>
+                  : <button className="btn btn--outline btn--sm" onClick={() => handleAssign(app)}>Assign exam</button>)}
+                {app.cvUrl && <button className="btn btn--ghost btn--sm" onClick={() => openCv(app.cvUrl).catch(() => setNotice('Could not open the CV.'))}>CV ↗</button>}
               </div>
             </div>
           ))}
+
+          {pageInfo.hasMore && (
+            <button className="btn btn--outline" style={{ marginTop: '8px' }} onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? 'Loading…' : 'Load more applicants'}
+            </button>
+          )}
         </div>
       </div>
     </>

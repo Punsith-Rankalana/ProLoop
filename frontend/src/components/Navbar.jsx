@@ -6,6 +6,7 @@ import NotificationBell from './NotificationBell'
 const SEEKER_NAV = [
   { label: 'Home',         icon: '🏠', to: '/dashboard' },
   { label: 'Browse',       icon: '🔍', to: '/listings' },
+  { label: 'Assistant',    icon: '💬', to: '/chat' },
   { label: 'Applications', icon: '📋', to: '/applications/my' },
   { label: 'Interviews',   icon: '📅', to: '/interviews/my' },
   { label: 'Assessments',  icon: '📝', to: '/exams/my' },
@@ -37,7 +38,7 @@ export default function Navbar() {
   return (
     <nav className="navbar">
       <div className="navbar__inner">
-        <Link to="/dashboard" className="navbar__brand">TrackPoint</Link>
+        <Link to="/dashboard" className="navbar__brand">ProLoop</Link>
 
         <div className="navbar__search">
           <span style={{ color: 'var(--ink-muted)', fontSize: '0.9rem' }}>🔎</span>
