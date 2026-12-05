@@ -27,6 +27,7 @@ class CvAccessServiceImplTest {
     @Mock ApplicationRepository applications;
     @Mock ListingRepository listings;
     @Mock FileStorageService storage;
+    @Mock com.jobplatform.repository.CvVersionRepository cvVersions;
     @InjectMocks CvAccessServiceImpl service;
 
     private Application app(String cvKey) {

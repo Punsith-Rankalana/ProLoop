@@ -4,6 +4,7 @@ import Navbar from '../components/Navbar'
 import ProfileSidebar from '../components/ProfileSidebar'
 import { getListing } from '../api/listingApi'
 import { applyToListing, checkApplied } from '../api/applicationApi'
+import { listCvVersions } from '../api/cvApi'
 import { getExamForListing, getMyAttempt } from '../api/examApi'
 
 const SECTOR_COLORS = {
@@ -20,6 +21,8 @@ export default function ListingDetailPage() {
   const [exam, setExam] = useState(null)
   const [alreadyAttempted, setAlreadyAttempted] = useState(false)
   const [coverNote, setCoverNote] = useState('')
+  const [cvVersions, setCvVersions] = useState([])
+  const [cvVersionId, setCvVersionId] = useState('')
   const [applying, setApplying] = useState(false)
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState('')
@@ -39,10 +42,17 @@ export default function ListingDetailPage() {
       .catch(() => navigate('/listings'))
   }, [id])
 
+  useEffect(() => {
+    listCvVersions().then((r) => {
+      setCvVersions(r.data)
+      if (r.data.length > 0) setCvVersionId(r.data[0].id) // newest first, shown selected in the form below
+    }).catch(() => {})
+  }, [])
+
   const handleApply = async () => {
     setApplying(true); setError('')
     try {
-      await applyToListing({ listingId: id, coverNote })
+      await applyToListing({ listingId: id, coverNote, cvVersionId: cvVersionId || undefined })
       setAlreadyApplied(true); setSuccess(true)
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to submit application.')
@@ -88,8 +98,8 @@ export default function ListingDetailPage() {
             {listing.status === 'OPEN' && (
               <div style={{ marginTop: '20px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 {!alreadyApplied ? (
-                  <button className="btn btn--primary" onClick={handleApply} disabled={applying}>
-                    {applying ? 'Applying…' : 'Apply now'}
+                  <button className="btn btn--primary" onClick={() => document.getElementById('apply-card')?.scrollIntoView({ behavior: 'smooth' })}>
+                    Apply now
                   </button>
                 ) : (
                   <button className="btn btn--outline" disabled>✓ Applied</button>
@@ -139,7 +149,24 @@ export default function ListingDetailPage() {
 
           {/* Cover note (expand when not applied) */}
           {listing.status === 'OPEN' && !alreadyApplied && !success && (
-            <div className="card" style={{ padding: '20px' }}>
+            <div className="card" id="apply-card" style={{ padding: '20px' }}>
+              <div className="card__title">Choose your CV</div>
+              {cvVersions.length > 0 ? (
+                <div className="field" style={{ marginBottom: '12px' }}>
+                  <select value={cvVersionId} onChange={(e) => setCvVersionId(e.target.value)}>
+                    {cvVersions.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {`Version ${v.version} · ${v.label} · ${v.source === 'UPLOAD' ? 'uploaded file' : 'from profile'}`}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="field-hint">The company sees exactly this version, even if you change your profile later. <a href="/cv">Manage CVs</a></span>
+                </div>
+              ) : (
+                <p style={{ fontSize: '0.85rem', color: 'var(--ink-muted)', marginBottom: '12px' }}>
+                  You have no saved CV yet, so a snapshot of your current profile will be submitted. <a href="/cv">Create or upload a CV</a>
+                </p>
+              )}
               <div className="card__title">Add a cover note</div>
               <div className="field" style={{ marginBottom: '12px' }}>
                 <textarea value={coverNote} onChange={(e) => setCoverNote(e.target.value)}

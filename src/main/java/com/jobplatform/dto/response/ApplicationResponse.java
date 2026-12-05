@@ -24,6 +24,11 @@ public class ApplicationResponse {
     private List<String> matchedSkills;
     private Instant appliedAt;
 
+    /** CURRENT, PENDING_REFRESH, PENDING_CV, NEEDS_REVIEW or LEGACY. Only CURRENT / NEEDS_REVIEW scores are comparable. */
+    private String scoreStatus;
+    /** The CV version submitted with this application. */
+    private int cvVersionNumber;
+
     // ── Listing info ─────────────────────────────────────
     private String listingId;
     private String listingTitle;
