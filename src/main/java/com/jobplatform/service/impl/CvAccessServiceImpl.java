@@ -23,12 +23,21 @@ public class CvAccessServiceImpl implements CvAccessService {
     private final ApplicationRepository applicationRepository;
     private final ListingRepository listingRepository;
     private final FileStorageService fileStorageService;
+    private final com.jobplatform.repository.CvVersionRepository cvVersionRepository;
 
     @Override
     public CvDownload ownCv(String seekerId) {
         SeekerProfile profile = seekerProfileRepository.findByUserId(seekerId)
                 .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
         return download(profile.getCvFileKey(), profile.getCvOriginalName());
+    }
+
+    @Override
+    public CvDownload ownVersion(String seekerId, String versionId) {
+        com.jobplatform.model.CvVersion v = cvVersionRepository.findById(versionId)
+                .filter(x -> seekerId.equals(x.getSeekerId()))
+                .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        return download(v.getFileKey(), v.getOriginalName());
     }
 
     @Override

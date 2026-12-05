@@ -165,6 +165,22 @@ public final class SkillRegistry {
         return new ArrayList<>(ids);
     }
 
+    /** Every registered skill id, in a fixed order. */
+    public static List<String> knownIds() {
+        return new ArrayList<>(new TreeSet<>(DISPLAY.keySet()));
+    }
+
+    /**
+     * Skills whose names are also everyday words (Go, C, Excel, Swift, Spring...). They must never be "found" in free
+     * CV text by a scanner, only taken from an explicit skills list, or accepted when written with the exact
+     * capitalisation of the skill name.
+     */
+    public static boolean isAmbiguous(String id) {
+        return AMBIGUOUS.contains(id);
+    }
+
+    private static final Set<String> AMBIGUOUS = Set.of("c", "go", "ai", "word", "excel", "swift", "express", "spring", "next", "dart", "ruby", "communication", "agile");
+
     public static boolean isKnown(String id) {
         return DISPLAY.containsKey(id);
     }

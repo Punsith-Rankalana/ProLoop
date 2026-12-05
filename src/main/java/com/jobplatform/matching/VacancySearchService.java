@@ -86,8 +86,7 @@ public class VacancySearchService {
                 skillIds, seekerRoles, null, f, trim(seeker.getCountry()), false, limit));
         boolean capped = shortlist.size() >= limit;
 
-        Candidate candidate = Candidate.of(skillIds, seeker.getExperience(), seeker.getProjects(), seeker.getCoursework(),
-                seeker.getYearsOfExperience());
+        Candidate candidate = candidateOf(seeker);
         Instant now = Instant.now(clock);
         YearMonth month = YearMonth.now(clock.withZone(ZoneOffset.UTC));
         Set<Sector> preferred = seeker.getPreferredSectors() == null ? Set.of() : new HashSet<>(seeker.getPreferredSectors());
@@ -98,7 +97,7 @@ public class VacancySearchService {
             LocationRules.Fit fit = LocationRules.check(l.getWorkMode(), l.getEligibleLocations(), l.getOfficeCountry(), seeker.getCountry());
             if (fit == LocationRules.Fit.NOT_ELIGIBLE) continue;
 
-            MatchCore.Breakdown b = MatchCore.score(candidate, toVacancy(l), props.weights(), month);
+            MatchCore.Breakdown b = MatchCore.score(candidate, vacancyOf(l), props.weights(), month);
             Integer score = b.score();
             if (score == null) {
                 // Nothing to score against: only keep it when the title is in a role family the seeker works in.
@@ -132,7 +131,8 @@ public class VacancySearchService {
         return f.category() == null || l.getCategory() == f.category();
     }
 
-    private static Vacancy toVacancy(Listing l) {
+    /** Criteria of a listing, shared with the chat fit check so both use the same inputs. */
+    public static Vacancy vacancyOf(Listing l) {
         List<String> required = l.getRequiredSkillIds() != null ? l.getRequiredSkillIds() : SkillRegistry.idsOf(l.getRequiredSkills());
         List<String> preferredIds = l.getPreferredSkillIds() != null ? l.getPreferredSkillIds() : SkillRegistry.idsOf(l.getPreferredSkills());
         List<String> roles = l.getRoleFamilyIds() != null ? l.getRoleFamilyIds() : RoleRegistry.familiesFor(l.getTitle());
@@ -144,6 +144,13 @@ public class VacancySearchService {
         boolean entry = l.getSector() == Sector.INTERNSHIP || years <= 1;
         return new Vacancy(l.getTitle(), required, labels, preferredIds, roles, l.getResponsibilities(), years,
                 l.isExperienceRequired(), entry);
+    }
+
+    /** Evidence of a seeker profile, shared with the chat fit check. */
+    public static Candidate candidateOf(SeekerProfile seeker) {
+        List<String> skillIds = seeker.getSkillIds() != null ? seeker.getSkillIds() : SkillRegistry.idsOf(seeker.getSkills());
+        return Candidate.of(skillIds, seeker.getExperience(), seeker.getProjects(), seeker.getCoursework(),
+                seeker.getYearsOfExperience());
     }
 
     private static Card card(Listing l, MatchCore.Breakdown b, LocationRules.Fit fit) {

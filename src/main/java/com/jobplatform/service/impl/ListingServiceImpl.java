@@ -29,6 +29,7 @@ public class ListingServiceImpl implements ListingService {
     private final CompanyProfileRepository companyProfileRepository;
     private final ExamRepository examRepository;
     private final ListingMapper listingMapper;
+    private final com.jobplatform.cv.ApplicationAnalysisService analysisService;
 
     @Override
     public ListingResponse createListing(String companyId, ListingRequest request) {
@@ -80,6 +81,7 @@ public class ListingServiceImpl implements ListingService {
                 String.valueOf(listing.getRequiredExperienceYears()), listing.getExperienceRole(),
                 String.valueOf(listing.isExperienceRequired()),
                 String.valueOf(listing.getWorkMode()), String.valueOf(listing.getEmploymentType()),
+                String.valueOf(listing.getSector()), String.valueOf(listing.getCategory()),
                 String.join(",", listing.getEligibleLocations()), String.valueOf(listing.getOfficeCity()),
                 String.valueOf(listing.getOfficeCountry()), String.join("|", listing.getResponsibilities())));
     }
@@ -108,6 +110,55 @@ public class ListingServiceImpl implements ListingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found: " + listingId));
         boolean hasExam = examRepository.existsByListingId(listingId);
         return listingMapper.toResponse(listing, hasExam);
+    }
+
+    @Override
+    public ListingResponse updateListing(String companyId, String listingId, ListingRequest request) {
+        Listing listing = listingRepository.findById(listingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Listing not found: " + listingId));
+        if (!listing.getCompanyId().equals(companyId)) {
+            throw new ResourceNotFoundException("Listing not found: " + listingId);
+        }
+        if (listing.getStatus() != ListingStatus.OPEN) {
+            throw new InvalidRequestException("Only open listings can be edited");
+        }
+        validate(request);
+
+        String before = listing.getInputFingerprint();
+        Listing edited = listingMapper.toEntity(request, listing.getCompanyId(), listing.getCompanyName());
+        copyEditable(listing, edited);
+        applyStructure(listing, request);
+
+        // Same criteria: nothing to recalculate. Changed criteria: new version, and every applicant is re-scored against it.
+        boolean criteriaChanged = before == null || !before.equals(listing.getInputFingerprint());
+        if (criteriaChanged) {
+            listing.setCriteriaVersion(listing.getCriteriaVersion() + 1);
+        }
+        listingRepository.save(listing);
+        if (criteriaChanged) {
+            analysisService.refreshForListing(listingId);
+        }
+        return listingMapper.toResponse(listing, examRepository.existsByListingId(listingId));
+    }
+
+    private static void copyEditable(Listing target, Listing source) {
+        target.setTitle(source.getTitle());
+        target.setDescription(source.getDescription());
+        target.setSector(source.getSector());
+        target.setRequiredSkills(source.getRequiredSkills());
+        target.setRequiredExperienceYears(source.getRequiredExperienceYears());
+        target.setQualifications(source.getQualifications());
+        target.setCategory(source.getCategory());
+        target.setEmploymentType(source.getEmploymentType());
+        target.setWorkMode(source.getWorkMode());
+        target.setOfficeCity(source.getOfficeCity());
+        target.setOfficeCountry(source.getOfficeCountry());
+        target.setEligibleLocations(source.getEligibleLocations());
+        target.setPreferredSkills(source.getPreferredSkills());
+        target.setResponsibilities(source.getResponsibilities());
+        target.setExperienceRole(source.getExperienceRole());
+        target.setExperienceRequired(source.isExperienceRequired());
+        target.setClosesAt(source.getClosesAt());
     }
 
     @Override

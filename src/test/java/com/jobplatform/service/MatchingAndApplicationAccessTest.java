@@ -1,6 +1,7 @@
 package com.jobplatform.service;
 
-import com.jobplatform.ai.MatchScorer;
+import com.jobplatform.cv.ApplicationAnalysisService;
+import com.jobplatform.cv.CvVersionService;
 import com.jobplatform.dto.response.ApplicationResponse;
 import com.jobplatform.dto.response.PageResponse;
 import com.jobplatform.exception.ResourceNotFoundException;
@@ -34,7 +35,8 @@ class MatchingAndApplicationAccessTest {
     @Mock SeekerProfileRepository profiles;
     @Mock UserRepository users;
     @Mock NotificationService notifications;
-    @Mock MatchScorer scorer;
+    @Mock CvVersionService cvVersions;
+    @Mock ApplicationAnalysisService analysis;
 
     private Listing listing() {
         return Listing.builder().id("L1").companyId("c1").status(ListingStatus.OPEN).title("QA").build();
@@ -72,7 +74,7 @@ class MatchingAndApplicationAccessTest {
     @Test
     void applicantListUsesTargetedProfileLookupAndStableOrder() {
         ApplicationServiceImpl service = new ApplicationServiceImpl(
-                applications, listings, profiles, users, notifications, scorer);
+                applications, listings, profiles, users, notifications, cvVersions, analysis);
         when(listings.findById("L1")).thenReturn(Optional.of(listing()));
         Application a = Application.builder().id("a1").listingId("L1").seekerId("s1").cvFileKey("cv/k.pdf").build();
         when(applications.findByListingId(eq("L1"), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(a)));
@@ -92,29 +94,65 @@ class MatchingAndApplicationAccessTest {
     @Test
     void otherCompanyCannotListApplicants() {
         ApplicationServiceImpl service = new ApplicationServiceImpl(
-                applications, listings, profiles, users, notifications, scorer);
+                applications, listings, profiles, users, notifications, cvVersions, analysis);
         when(listings.findById("L1")).thenReturn(Optional.of(listing()));
         assertThrows(ResourceNotFoundException.class, () -> service.getListingApplications("L1", "c2", 0, 20));
         verifyNoInteractions(applications, profiles);
     }
 
     @Test
-    void applyingSnapshotsTheCvAndLaterProfileChangesDoNotAlterIt() {
+    void applyingKeepsAReferenceToTheChosenCvVersionEvenIfALaterVersionIsCreated() {
         ApplicationServiceImpl service = new ApplicationServiceImpl(
-                applications, listings, profiles, users, notifications, scorer);
+                applications, listings, profiles, users, notifications, cvVersions, analysis);
         when(listings.findById("L1")).thenReturn(Optional.of(listing()));
         when(applications.existsByListingIdAndSeekerId("L1", "s1")).thenReturn(false);
-        SeekerProfile profile = SeekerProfile.builder().userId("s1").cvFileKey("cv/v1.pdf").cvOriginalName("v1.pdf").build();
+        SeekerProfile profile = SeekerProfile.builder().userId("s1").cvFileKey("cv/v2.pdf").build();
         when(profiles.findByUserId("s1")).thenReturn(Optional.of(profile));
-        when(scorer.score(any(), any())).thenReturn(new MatchScorer.MatchResult(50, 0, 0, 0, List.of(), List.of()));
+        CvVersion v1 = CvVersion.builder().id("cv1").seekerId("s1").version(1).source(CvVersion.UPLOAD)
+                .fileKey("cv/v1.pdf").originalName("v1.pdf").build();
+        when(cvVersions.resolveForApplication("s1", "cv1", profile)).thenReturn(v1);
         when(users.findById("s1")).thenReturn(Optional.of(User.builder().id("s1").name("Sam").build()));
-        when(applications.save(any(Application.class))).thenAnswer(i -> i.getArgument(0));
+        when(applications.save(any(Application.class))).thenAnswer(i -> {
+            Application a = i.getArgument(0);
+            a.setId("app1");
+            return a;
+        });
+        when(applications.findById("app1")).thenAnswer(i -> Optional.empty());
 
-        service.apply("s1", new com.jobplatform.dto.request.ApplicationRequest() {{ setListingId("L1"); }});
+        com.jobplatform.dto.request.ApplicationRequest req = new com.jobplatform.dto.request.ApplicationRequest();
+        req.setListingId("L1");
+        req.setCvVersionId("cv1");
+        service.apply("s1", req);
 
-        profile.setCvFileKey("cv/v2.pdf"); // seeker uploads a new CV afterwards
         ArgumentCaptor<Application> saved = ArgumentCaptor.forClass(Application.class);
         verify(applications).save(saved.capture());
-        assertEquals("cv/v1.pdf", saved.getValue().getCvFileKey());
+        assertEquals("cv1", saved.getValue().getCvVersionId());
+        assertEquals(1, saved.getValue().getCvVersionNumber());
+        assertEquals("cv/v1.pdf", saved.getValue().getCvFileKey(), "the file of the chosen version, not the profile's newer one");
+        verify(analysis).analyse(any(Application.class));
+    }
+
+    @Test
+    void anAnalysisProblemNeverFailsTheApplication() {
+        ApplicationServiceImpl service = new ApplicationServiceImpl(
+                applications, listings, profiles, users, notifications, cvVersions, analysis);
+        when(listings.findById("L1")).thenReturn(Optional.of(listing()));
+        when(applications.existsByListingIdAndSeekerId("L1", "s1")).thenReturn(false);
+        SeekerProfile profile = SeekerProfile.builder().userId("s1").build();
+        when(profiles.findByUserId("s1")).thenReturn(Optional.of(profile));
+        when(cvVersions.resolveForApplication(any(), any(), any())).thenReturn(CvVersion.builder().id("cv1").version(1).source(CvVersion.BUILDER).build());
+        when(users.findById("s1")).thenReturn(Optional.of(User.builder().id("s1").name("Sam").build()));
+        when(applications.save(any(Application.class))).thenAnswer(i -> {
+            Application a = i.getArgument(0);
+            a.setId("app1");
+            return a;
+        });
+        when(applications.findById("app1")).thenReturn(Optional.empty());
+        // ApplicationAnalysisService.analyse() swallows its own failures; here it simply does nothing.
+
+        com.jobplatform.dto.request.ApplicationRequest req = new com.jobplatform.dto.request.ApplicationRequest();
+        req.setListingId("L1");
+        assertNotNull(service.apply("s1", req));
+        verify(applications).save(any(Application.class));
     }
 }
