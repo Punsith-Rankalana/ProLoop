@@ -14,17 +14,34 @@ spring:
 
 app:
 
-  debug-errors: true
+  debug-errors: "${DEBUG_ERRORS:false}"
   jwt:
     secret: "${JWT_SECRET:change-this-to-a-long-random-secret-in-production-please}"
     expiration-ms: 86400000
   file-storage:
     upload-dir: "./uploads"
+    private-dir: "${PRIVATE_UPLOAD_DIR:./private-uploads}"
+
+  access:
+    # Seekers can only view/submit exams assigned to them. Set false only while reviewing legacy data.
+    exam-assignment-enforced: "${EXAM_ASSIGNMENT_ENFORCED:true}"
+    migration:
+      enabled: "${MIGRATION_ENABLED:true}"
+
+    matching:
+      # Most vacancies allowed to reach the reranker. Applied before reranking; tune with real results.
+      shortlist-size: 200
+      min-score: 30
+
   cors:
     allowed-origins: "${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}"
 
   ai:
     api-key: ${GEMINI_API_KEY:}
     chat-model: gemini-3.6-flash
+
+    bulk-reindex-enabled: "${AI_BULK_REINDEX_ENABLED:false}"
+    reindex-max-items-per-run: 100
+    extraction-max-description-chars: 8000
 
 

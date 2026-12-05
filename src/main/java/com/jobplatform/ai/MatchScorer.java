@@ -5,8 +5,14 @@ import com.jobplatform.model.SeekerProfile;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import com.jobplatform.skills.SkillRegistry;
+
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The one place a seeker is scored against a listing (0-100).
@@ -56,20 +62,26 @@ public class MatchScorer {
      * When a semantic score is given, nobody is excluded here: the caller decides a similarity cut-off.
      */
     public MatchResult score(SeekerProfile seeker, Listing listing, Double semanticSimilarity) {
-        List<String> required = listOrEmpty(listing.getRequiredSkills());
-        List<String> owned = listOrEmpty(seeker.getSkills());
-
         List<String> matched = new ArrayList<>();
         List<String> missing = new ArrayList<>();
-        for (String requiredSkill : required) {
-            if (requiredSkill == null || requiredSkill.isBlank()) {
-                continue;
-            }
-            boolean hit = owned.stream().anyMatch(have -> normalizer.sameSkill(have, requiredSkill));
-            if (hit) {
-                matched.add(requiredSkill);
+
+        // Skill ids are the source of truth; older documents without ids fall back to their skill names.
+        Set<String> ownedIds = seeker.getSkillIds() != null
+                ? new HashSet<>(seeker.getSkillIds())
+                : new HashSet<>(SkillRegistry.idsOf(seeker.getSkills()));
+        List<String> requiredIds = listing.getRequiredSkillIds() != null
+                ? listing.getRequiredSkillIds()
+                : SkillRegistry.idsOf(listing.getRequiredSkills());
+        Map<String, String> labels = new HashMap<>();
+        for (String name : listOrEmpty(listing.getRequiredSkills())) {
+            labels.putIfAbsent(SkillRegistry.idFor(name), name);
+        }
+        for (String id : requiredIds) {
+            String label = labels.getOrDefault(id, SkillRegistry.displayName(id));
+            if (ownedIds.contains(id)) {
+                matched.add(label);
             } else {
-                missing.add(requiredSkill);
+                missing.add(label);
             }
         }
 

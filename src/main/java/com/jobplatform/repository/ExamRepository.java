@@ -8,7 +8,10 @@ import java.util.Optional;
 
 public interface ExamRepository extends MongoRepository<Exam, String> {
 
-    Optional<Exam> findByListingId(String listingId);
+    /** The newest version for a vacancy. */
+    Optional<Exam> findFirstByListingIdOrderByVersionDesc(String listingId);
+
+    boolean existsByListingId(String listingId);
 
     List<Exam> findByCompanyId(String companyId);
 }

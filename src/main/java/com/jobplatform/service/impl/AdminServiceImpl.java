@@ -73,7 +73,7 @@ public class AdminServiceImpl implements AdminService {
     public List<ListingResponse> getAllListings() {
         return listingRepository.findAll().stream()
                 .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
-                .map(l -> listingMapper.toResponse(l, examRepository.findByListingId(l.getId()).isPresent()))
+                .map(l -> listingMapper.toResponse(l, examRepository.existsByListingId(l.getId())))
                 .collect(Collectors.toList());
     }
 

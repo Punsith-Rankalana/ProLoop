@@ -17,4 +17,7 @@ public interface ListingService {
     ListingResponse getListing(String listingId);
 
     ListingResponse closeListing(String listingId, String companyId);
+
+    /** Edits an open listing the company owns. When the matching criteria change, criteriaVersion goes up and scores refresh. */
+    ListingResponse updateListing(String companyId, String listingId, ListingRequest request);
 }

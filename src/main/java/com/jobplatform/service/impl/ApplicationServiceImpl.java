@@ -1,6 +1,8 @@
 package com.jobplatform.service.impl;
 
-import com.jobplatform.ai.MatchScorer;
+import com.jobplatform.cv.ApplicationAnalysisService;
+import com.jobplatform.cv.CvVersionService;
+import com.jobplatform.cv.ScoreStatus;
 import com.jobplatform.dto.request.ApplicationRequest;
 import com.jobplatform.dto.request.ApplicationStatusRequest;
 import com.jobplatform.dto.response.ApplicationResponse;
@@ -10,7 +12,11 @@ import com.jobplatform.model.*;
 import com.jobplatform.repository.*;
 import com.jobplatform.service.ApplicationService;
 import com.jobplatform.service.NotificationService;
+import com.jobplatform.dto.response.PageResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -24,12 +30,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ApplicationServiceImpl implements ApplicationService {
 
+    private static final int MAX_PAGE_SIZE = 50;
+
     private final ApplicationRepository applicationRepository;
     private final ListingRepository listingRepository;
     private final SeekerProfileRepository seekerProfileRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
-    private final MatchScorer matchScorer;
+    private final CvVersionService cvVersionService;
+    private final ApplicationAnalysisService analysisService;
 
     @Override
     public ApplicationResponse apply(String seekerId, ApplicationRequest request) {
@@ -47,18 +56,27 @@ public class ApplicationServiceImpl implements ApplicationService {
         SeekerProfile seekerProfile = seekerProfileRepository.findByUserId(seekerId)
                 .orElse(SeekerProfile.builder().userId(seekerId).build());
 
-        MatchScorer.MatchResult match = matchScorer.score(seekerProfile, listing);
+        // The seeker picks (or, with no CVs yet, gets a snapshot of) a CV version. The application keeps that reference for good.
+        CvVersion cv = cvVersionService.resolveForApplication(seekerId, request.getCvVersionId(), seekerProfile);
 
         Application application = Application.builder()
                 .listingId(listing.getId())
                 .companyId(listing.getCompanyId())
                 .seekerId(seekerId)
                 .coverNote(request.getCoverNote())
-                .matchScore(match.score())
-                .matchedSkills(match.matchedSkills())
+                .matchScore(0)
+                .cvFileKey(cv.getFileKey())
+                .cvOriginalName(cv.getOriginalName())
+                .cvVersionId(cv.getId())
+                .cvVersionNumber(cv.getVersion())
+                .scoreStatus(ScoreStatus.PENDING_CV.name())
+                .scoreCriteriaVersion(listing.getCriteriaVersion())
                 .build();
 
         applicationRepository.save(application);
+        // Scores a builder CV at once; an uploaded CV stays PENDING_CV until it has been read. Never fails the application.
+        analysisService.analyse(application);
+        application = applicationRepository.findById(application.getId()).orElse(application);
 
         String seekerName = userRepository.findById(seekerId).map(User::getName).orElse("A candidate");
         notificationService.send(
@@ -70,7 +88,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         );
 
         User seeker = userRepository.findById(seekerId).orElse(null);
-        return buildResponse(application, listing, seekerProfile, seeker);
+        return buildResponse(application, listing, seekerProfile, seeker, false);
     }
 
     @Override
@@ -86,13 +104,13 @@ public class ApplicationServiceImpl implements ApplicationService {
         User seeker = userRepository.findById(seekerId).orElse(null);
 
         return applications.stream()
-                .map(app -> buildResponse(app, listingMap.get(app.getListingId()), seekerProfile, seeker))
+                .map(app -> buildResponse(app, listingMap.get(app.getListingId()), seekerProfile, seeker, false))
                 .sorted((a, b) -> b.getAppliedAt().compareTo(a.getAppliedAt()))
                 .collect(Collectors.toList());
     }
 
     @Override
-    public List<ApplicationResponse> getListingApplications(String listingId, String companyId) {
+    public PageResponse<ApplicationResponse> getListingApplications(String listingId, String companyId, int page, int size) {
         Listing listing = listingRepository.findById(listingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
 
@@ -100,35 +118,37 @@ public class ApplicationServiceImpl implements ApplicationService {
             throw new ResourceNotFoundException("Listing not found");
         }
 
-        List<Application> applications = applicationRepository.findByListingId(listingId);
-        if (applications.isEmpty()) return Collections.emptyList();
+        int safeSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+        int safePage = Math.max(0, page);
+        // "id" last makes the order total, so rows never repeat or vanish between pages.
+        Sort stable = Sort.by(Sort.Order.asc("statusRank"), Sort.Order.desc("matchScore"),
+                Sort.Order.asc("appliedAt"), Sort.Order.asc("id"));
+        Page<Application> result = applicationRepository.findByListingId(listingId, PageRequest.of(safePage, safeSize, stable));
 
-        List<String> seekerIds = applications.stream()
-                .map(Application::getSeekerId).distinct().collect(Collectors.toList());
+        List<Application> applications = result.getContent();
+        List<ApplicationResponse> items = new ArrayList<>();
+        if (!applications.isEmpty()) {
+            List<String> seekerIds = applications.stream()
+                    .map(Application::getSeekerId).distinct().collect(Collectors.toList());
 
-        Map<String, SeekerProfile> profileMap = seekerProfileRepository.findAll().stream()
-                .filter(p -> seekerIds.contains(p.getUserId()))
-                .collect(Collectors.toMap(SeekerProfile::getUserId, Function.identity()));
+            Map<String, SeekerProfile> profileMap = seekerProfileRepository.findByUserIdIn(seekerIds).stream()
+                    .collect(Collectors.toMap(SeekerProfile::getUserId, Function.identity(), (a, b) -> a));
+            Map<String, User> userMap = userRepository.findAllById(seekerIds).stream()
+                    .collect(Collectors.toMap(User::getId, Function.identity()));
 
-        Map<String, User> userMap = userRepository.findAllById(seekerIds).stream()
-                .collect(Collectors.toMap(User::getId, Function.identity()));
-
-        List<ApplicationResponse> responses = new ArrayList<>();
-        for (Application app : applications) {
-            SeekerProfile profile = profileMap.get(app.getSeekerId());
-            User user = userMap.get(app.getSeekerId());
-            responses.add(buildResponse(app, listing, profile, user));
+            for (Application app : applications) {
+                items.add(buildResponse(app, listing, profileMap.get(app.getSeekerId()), userMap.get(app.getSeekerId()), true));
+            }
         }
 
-        responses.sort((a, b) -> {
-            if (a.getStatus() != b.getStatus()) {
-                if (a.getStatus() == ApplicationStatus.SHORTLISTED) return -1;
-                if (b.getStatus() == ApplicationStatus.SHORTLISTED) return 1;
-            }
-            return Integer.compare(b.getMatchScore(), a.getMatchScore());
-        });
-
-        return responses;
+        return PageResponse.<ApplicationResponse>builder()
+                .items(items)
+                .page(result.getNumber())
+                .size(result.getSize())
+                .totalItems(result.getTotalElements())
+                .totalPages(result.getTotalPages())
+                .hasMore(result.hasNext())
+                .build();
     }
 
     @Override
@@ -144,6 +164,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
 
         application.setStatus(request.getStatus());
+        application.setStatusRank(rankOf(request.getStatus()));
         applicationRepository.save(application);
 
         if (request.getStatus() == ApplicationStatus.SHORTLISTED) {
@@ -166,7 +187,7 @@ public class ApplicationServiceImpl implements ApplicationService {
 
         SeekerProfile seekerProfile = seekerProfileRepository.findByUserId(application.getSeekerId()).orElse(null);
         User seeker = userRepository.findById(application.getSeekerId()).orElse(null);
-        return buildResponse(application, listing, seekerProfile, seeker);
+        return buildResponse(application, listing, seekerProfile, seeker, true);
     }
 
     @Override
@@ -176,13 +197,24 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     // ── Private helpers ──────────────────────────────────────────────────────
 
+    static int rankOf(ApplicationStatus status) {
+        return switch (status) {
+            case SHORTLISTED -> 0;
+            case PENDING -> 1;
+            case REJECTED -> 2;
+        };
+    }
+
+    /** @param forCompany only the owning company's view gets a link to the submitted CV. */
     private ApplicationResponse buildResponse(Application app, Listing listing,
-                                              SeekerProfile seekerProfile, User seeker) {
+                                              SeekerProfile seekerProfile, User seeker, boolean forCompany) {
         ApplicationResponse.ApplicationResponseBuilder builder = ApplicationResponse.builder()
                 .id(app.getId())
                 .status(app.getStatus())
                 .coverNote(app.getCoverNote())
                 .matchScore(app.getMatchScore())
+                .scoreStatus(app.getScoreStatus() == null ? ScoreStatus.LEGACY.name() : app.getScoreStatus())
+                .cvVersionNumber(app.getCvVersionNumber())
                 .matchedSkills(app.getMatchedSkills())
                 .appliedAt(app.getAppliedAt());
 
@@ -201,8 +233,10 @@ public class ApplicationServiceImpl implements ApplicationService {
         if (seekerProfile != null) {
             builder.seekerSkills(seekerProfile.getSkills())
                     .yearsOfExperience(seekerProfile.getYearsOfExperience())
-                    .githubLink(seekerProfile.getGithubLink())
-                    .cvUrl(seekerProfile.getCvUrl());
+                    .githubLink(seekerProfile.getGithubLink());
+        }
+        if (forCompany && app.getCvFileKey() != null) {
+            builder.cvUrl("/cv/application/" + app.getId());
         }
 
         return builder.build();

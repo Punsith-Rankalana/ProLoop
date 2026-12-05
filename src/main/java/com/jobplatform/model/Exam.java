@@ -22,10 +22,15 @@ public class Exam {
     @Id
     private String id;
 
-    @Indexed(unique = true)
+    /** Not unique: each edit creates a new version. Compound index (listingId, version) is created by the migration runner. */
+    @Indexed
     private String listingId;
 
     private String companyId;
+
+    /** 1, 2, 3... Versions are immutable once saved; an edit creates the next one. */
+    @Builder.Default
+    private int version = 1;
 
     private String title;
 

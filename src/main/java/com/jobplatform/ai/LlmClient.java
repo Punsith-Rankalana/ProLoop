@@ -30,7 +30,7 @@ public interface LlmClient {
      * @param tools     tools the model may call; empty means it must answer in text
      * @throws AiUnavailableException if the provider is not configured, unreachable, or rejects the call
      */
-    LlmReply generate(String systemPrompt, List<String> history, List<ToolSpec> tools);
+    LlmReply generate(String systemPrompt, List<String> history, List<com.jobplatform.ai.LlmClient.ToolSpec> tools);
 
     /** True for a user message that contains new text (the start of a turn). */
     boolean startsUserTurn(String message);
