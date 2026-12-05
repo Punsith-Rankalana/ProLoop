@@ -4,9 +4,54 @@ import Navbar from '../components/Navbar'
 import ProfileSidebar from '../components/ProfileSidebar'
 import ScheduleInterviewModal from '../components/ScheduleInterviewModal'
 import { getListing } from '../api/listingApi'
-import { getListingApplications, updateApplicationStatus } from '../api/applicationApi'
+import { getListingApplications, updateApplicationStatus, getApplicationEvidence, refreshApplicationAnalysis } from '../api/applicationApi'
 import { openCv } from '../api/cvApi'
 import { getExamAssignments, assignExam } from '../api/examApi'
+
+const STATUS_TEXT = {
+  PENDING_CV: 'Reading CV…', PENDING_REFRESH: 'Recalculating…', LEGACY: 'profile-based', NEEDS_REVIEW: 'needs review',
+}
+
+function EvidencePanel({ data, onRefresh }) {
+  if (!data) return <p style={{ fontSize: '0.85rem', color: 'var(--ink-muted)' }}>Loading evidence…</p>
+  const rows = (required) => data.requirements.filter((r) => r.required === required)
+  const Row = ({ r }) => (
+    <li style={{ marginBottom: '4px' }}>
+      <b style={{ color: r.status === 'SUPPORTED' ? '#1a7f4b' : '#7a5200' }}>{r.label}</b>{' '}
+      {r.status === 'SUPPORTED'
+        ? <span style={{ color: 'var(--ink-muted)' }}>({r.source === 'skills' ? 'listed' : r.source}) “{r.excerpt}”</span>
+        : <span style={{ color: 'var(--ink-muted)' }}>not shown on the CV</span>}
+    </li>
+  )
+  return (
+    <div style={{ margin: '8px 0 12px', padding: '12px', background: 'var(--surface-2, #f7f7f8)', borderRadius: '8px', fontSize: '0.85rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+        <b>{data.percent != null ? `${data.percent}% criteria match` : 'No percentage available'}
+          {data.cvVersionNumber != null && ` · CV version ${data.cvVersionNumber} (${data.cvSource === 'UPLOAD' ? 'uploaded' : 'from profile'})`}</b>
+        <button className="btn btn--ghost btn--sm" onClick={onRefresh}>Recalculate</button>
+      </div>
+      {data.message && <p style={{ color: '#7a5200', margin: '6px 0' }}>{data.message}</p>}
+      {data.scoreStatus === 'PENDING_REFRESH' && (
+        <p style={{ color: '#7a5200', margin: '6px 0' }}>Calculated for an earlier version of this vacancy (v{data.analysisCriteriaVersion}; now v{data.listingCriteriaVersion}). Do not compare it with the other scores.</p>
+      )}
+      {data.reviewReasons?.length > 0 && (
+        <div style={{ margin: '6px 0' }}>
+          <b style={{ color: '#7a5200' }}>Needs review</b>
+          <ul style={{ margin: '2px 0 0 18px', padding: 0 }}>{data.reviewReasons.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>
+      )}
+      {rows(true).length > 0 && <><b>Required</b><ul style={{ margin: '2px 0 8px 18px', padding: 0 }}>{rows(true).map((r) => <Row key={r.label} r={r} />)}</ul></>}
+      {data.notes?.map((n) => <p key={n} style={{ color: 'var(--ink-muted)' }}>{n}</p>)}
+      {rows(false).length > 0 && <><b>Preferred</b><ul style={{ margin: '2px 0 8px 18px', padding: 0 }}>{rows(false).map((r) => <Row key={r.label} r={r} />)}</ul></>}
+      {data.experience && data.experience.requiredMonths > 0 && (
+        <p><b>Relevant experience:</b> {Math.round(data.experience.relevantMonths / 12 * 10) / 10} years found across {data.experience.relevantEntries} role(s), the vacancy asks for {data.experience.requiredMonths / 12}.
+          {data.experience.status === 'UNVERIFIED' && ' It could not be verified from the CV.'}
+          {data.experience.status === 'MET_BY_PROJECTS' && ' Entry-level role: relevant projects or coursework were found.'}</p>
+      )}
+      <p style={{ color: 'var(--ink-muted)', margin: 0 }}>This compares the CV with the vacancy's requirements only. You decide who to shortlist.</p>
+    </div>
+  )
+}
 
 export default function ListingApplicationsPage() {
   const { id } = useParams()
@@ -20,6 +65,8 @@ export default function ListingApplicationsPage() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [assignments, setAssignments] = useState({}) // applicationId -> assignment
   const [notice, setNotice] = useState('')
+  const [evidenceOpen, setEvidenceOpen] = useState(null)
+  const [evidence, setEvidence] = useState({})
 
   useEffect(() => {
     Promise.all([getListing(id), getListingApplications(id, { page: 0, size: 20 })])
@@ -42,6 +89,18 @@ export default function ListingApplicationsPage() {
       setApplications((prev) => [...prev, ...res.data.items.filter((n) => !prev.some((p) => p.id === n.id))])
       setPageInfo({ page: res.data.page, hasMore: res.data.hasMore, total: res.data.totalItems })
     } catch {} finally { setLoadingMore(false) }
+  }
+
+  const toggleEvidence = async (app) => {
+    if (evidenceOpen === app.id) { setEvidenceOpen(null); return }
+    setEvidenceOpen(app.id)
+    try { const r = await getApplicationEvidence(app.id); setEvidence((e) => ({ ...e, [app.id]: r.data })) }
+    catch { setNotice('Could not load the evidence.') }
+  }
+
+  const recalc = async (app) => {
+    try { const r = await refreshApplicationAnalysis(app.id); setEvidence((e) => ({ ...e, [app.id]: r.data })) }
+    catch { setNotice('Could not recalculate.') }
   }
 
   const handleAssign = async (app) => {
@@ -132,12 +191,14 @@ export default function ListingApplicationsPage() {
                 <span className={`status-badge status-badge--${app.status}`}>{app.status}</span>
               </div>
 
-              <div className="score-bar" style={{ marginBottom: '10px' }}>
+              <div className="score-bar" style={{ marginBottom: '10px', opacity: ['PENDING_CV', 'PENDING_REFRESH', 'LEGACY'].includes(app.scoreStatus) ? 0.5 : 1 }}>
                 <div className="score-bar__track">
                   <div className="score-bar__fill" style={{ width: `${app.matchScore}%`, background: app.matchScore >= 70 ? 'var(--success)' : app.matchScore >= 40 ? 'var(--accent)' : 'var(--ink-muted)' }} />
                 </div>
-                <span className="score-bar__label" style={{ color: app.matchScore >= 70 ? 'var(--success)' : app.matchScore >= 40 ? 'var(--accent)' : 'var(--ink-muted)' }}>{app.matchScore}%</span>
+                <span className="score-bar__label" style={{ color: app.matchScore >= 70 ? 'var(--success)' : app.matchScore >= 40 ? 'var(--accent)' : 'var(--ink-muted)' }}>{app.scoreStatus === 'PENDING_CV' || app.scoreStatus === 'PENDING_REFRESH' ? STATUS_TEXT[app.scoreStatus] : `${app.matchScore}%${STATUS_TEXT[app.scoreStatus] ? ` · ${STATUS_TEXT[app.scoreStatus]}` : ''}`}</span>
               </div>
+
+              {evidenceOpen === app.id && <EvidencePanel data={evidence[app.id]} onRefresh={() => recalc(app)} />}
 
               {app.matchedSkills?.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '10px' }}>
@@ -165,6 +226,7 @@ export default function ListingApplicationsPage() {
                 {app.status === 'SHORTLISTED' && listing?.hasExam && (assignments[app.id]
                   ? <span className="exam-badge">📝 {assignments[app.id].status === 'SUBMITTED' ? 'Exam submitted' : 'Exam assigned'}</span>
                   : <button className="btn btn--outline btn--sm" onClick={() => handleAssign(app)}>Assign exam</button>)}
+                <button className="btn btn--outline btn--sm" onClick={() => toggleEvidence(app)}>{evidenceOpen === app.id ? 'Hide evidence' : 'View evidence'}</button>
                 {app.cvUrl && <button className="btn btn--ghost btn--sm" onClick={() => openCv(app.cvUrl).catch(() => setNotice('Could not open the CV.'))}>CV ↗</button>}
               </div>
             </div>

@@ -7,6 +7,7 @@ const SEEKER_NAV = [
   { label: 'Home',         icon: '🏠', to: '/dashboard' },
   { label: 'Browse',       icon: '🔍', to: '/listings' },
   { label: 'Assistant',    icon: '💬', to: '/chat' },
+  { label: 'My CVs',       icon: '📄', to: '/cv' },
   { label: 'Applications', icon: '📋', to: '/applications/my' },
   { label: 'Interviews',   icon: '📅', to: '/interviews/my' },
   { label: 'Assessments',  icon: '📝', to: '/exams/my' },
