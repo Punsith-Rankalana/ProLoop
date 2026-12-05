@@ -1,8 +1,12 @@
 package com.jobplatform.controller;
 
+import com.jobplatform.ai.ListingExtractionService;
+import com.jobplatform.dto.request.ExtractListingRequest;
 import com.jobplatform.dto.request.ListingRequest;
+import com.jobplatform.dto.response.ExtractListingResponse;
 import com.jobplatform.dto.response.ListingResponse;
 import com.jobplatform.dto.response.MatchedCandidateResponse;
+import com.jobplatform.dto.response.PageResponse;
 import com.jobplatform.model.Sector;
 import com.jobplatform.security.UserPrincipal;
 import com.jobplatform.service.ListingService;
@@ -24,6 +28,7 @@ public class ListingController {
 
     private final ListingService listingService;
     private final MatchingService matchingService;
+    private final ListingExtractionService extractionService;
 
     /** Company: create a new listing. */
     @PostMapping
@@ -33,6 +38,20 @@ public class ListingController {
             @Valid @RequestBody ListingRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(listingService.createListing(principal.getId(), request));
+    }
+
+    /**
+     * Company: optional "Fill from description". Returns an editable draft; nothing is saved. Uses one AI call only when
+     * the title or description changed since the last result for this draftKey. Manual posting never needs this.
+     */
+    @PostMapping("/extract")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<ExtractListingResponse> extract(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody ExtractListingRequest request) {
+        ListingExtractionService.Result r = extractionService.extract(principal.getId(), request.getDraftKey(),
+                request.getTitle(), request.getDescription(), request.getConfirmed());
+        return ResponseEntity.ok(new ExtractListingResponse(r.draft(), r.fromCache()));
     }
 
     /** Company: view their own listings. */
@@ -57,6 +76,19 @@ public class ListingController {
         return ResponseEntity.ok(listingService.getListing(id));
     }
 
+    /**
+     * Company: edit an open listing. If the matching criteria change, the listing's criteria version goes up and every
+     * applicant's score is marked pending and recalculated, so old and new scores are never mixed.
+     */
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<ListingResponse> update(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody ListingRequest request) {
+        return ResponseEntity.ok(listingService.updateListing(principal.getId(), id, request));
+    }
+
     /** Company: close a listing. */
     @PutMapping("/{id}/close")
     @PreAuthorize("hasRole('COMPANY')")
@@ -66,10 +98,14 @@ public class ListingController {
         return ResponseEntity.ok(listingService.closeListing(id, principal.getId()));
     }
 
-    /** Company: get auto-matched candidates for a listing, ranked by score. */
+    /** Company: applicants of one of their own listings, ranked by score. Paginated. */
     @GetMapping("/{id}/matches")
     @PreAuthorize("hasRole('COMPANY')")
-    public ResponseEntity<List<MatchedCandidateResponse>> matches(@PathVariable String id) {
-        return ResponseEntity.ok(matchingService.findMatches(id));
+    public ResponseEntity<PageResponse<MatchedCandidateResponse>> matches(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(matchingService.findMatches(id, principal.getId(), page, size));
     }
 }

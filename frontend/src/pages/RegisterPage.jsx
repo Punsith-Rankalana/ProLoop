@@ -34,11 +34,11 @@ export default function RegisterPage() {
   return (
     <div className="auth-wrap">
       <div className="auth-wrap__top">
-        <span className="auth-wrap__brand">TrackPoint</span>
+        <span className="auth-wrap__brand">ProLoop</span>
       </div>
       <div className="auth-wrap__body" style={{ alignItems: 'flex-start', paddingTop: '48px' }}>
         <div className="auth-card" style={{ maxWidth: '480px' }}>
-          <div className="auth-card__title">Join TrackPoint</div>
+          <div className="auth-card__title">Join ProLoop</div>
           <div className="auth-card__sub">Make the most of your professional life</div>
 
           <div style={{ marginBottom: '16px' }}>
@@ -79,7 +79,7 @@ export default function RegisterPage() {
           </button>
 
           <div className="auth-card__footer">
-            Already on TrackPoint? <Link to="/login">Sign in</Link>
+            Already on ProLoop? <Link to="/login">Sign in</Link>
           </div>
         </div>
       </div>

@@ -41,6 +41,24 @@ public class Application {
     @Builder.Default
     private ApplicationStatus status = ApplicationStatus.PENDING;
 
+    /** Sort key so shortlisted applicants come first: SHORTLISTED 0, PENDING 1, REJECTED 2. Kept in step with status. */
+    @Builder.Default
+    private int statusRank = 1;
+
+    /** CV the seeker had when applying. The file is never deleted or replaced, so this stays valid after later edits. */
+    private String cvFileKey;
+
+    private String cvOriginalName;
+
+    /** The CV version submitted. Set once at apply time and never changed: later edits create new versions. */
+    private String cvVersionId;
+    private int cvVersionNumber;
+
+    /** ScoreStatus name: CURRENT, PENDING_REFRESH, PENDING_CV, NEEDS_REVIEW or LEGACY. */
+    private String scoreStatus;
+    /** Criteria version of the listing that matchScore was calculated against. */
+    private int scoreCriteriaVersion;
+
     @CreatedDate
     private Instant appliedAt;
 

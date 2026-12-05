@@ -3,6 +3,7 @@ package com.jobplatform.controller;
 import com.jobplatform.dto.request.ApplicationRequest;
 import com.jobplatform.dto.request.ApplicationStatusRequest;
 import com.jobplatform.dto.response.ApplicationResponse;
+import com.jobplatform.dto.response.PageResponse;
 import com.jobplatform.security.UserPrincipal;
 import com.jobplatform.service.ApplicationService;
 import jakarta.validation.Valid;
@@ -22,6 +23,7 @@ import java.util.Map;
 public class ApplicationController {
 
     private final ApplicationService applicationService;
+    private final com.jobplatform.cv.ApplicationAnalysisService analysisService;
 
     /** Seeker: apply to a listing. */
     @PostMapping
@@ -54,14 +56,38 @@ public class ApplicationController {
     /** Company: view all applications for one of their listings. */
     @GetMapping("/listing/{listingId}")
     @PreAuthorize("hasRole('COMPANY')")
-    public ResponseEntity<List<ApplicationResponse>> listingApplications(
+    public ResponseEntity<PageResponse<ApplicationResponse>> listingApplications(
             @PathVariable String listingId,
-            @AuthenticationPrincipal UserPrincipal principal) {
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(
-                applicationService.getListingApplications(listingId, principal.getId()));
+                applicationService.getListingApplications(listingId, principal.getId(), page, size));
     }
 
     /** Company: shortlist or reject an application. */
+    /**
+     * Company: the criteria match, matched requirements with supporting excerpts, relevant experience and review flags for
+     * one applicant's SUBMITTED CV. No names, photos or ages. The shortlist decision stays with the recruiter.
+     */
+    @GetMapping("/{id}/evidence")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<com.jobplatform.dto.response.EvidenceResponse> evidence(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(analysisService.evidenceFor(id, principal.getId()));
+    }
+
+    /** Company: recalculate one applicant. Safe to repeat: finished work is reused, pending work is not duplicated. */
+    @PostMapping("/{id}/refresh-analysis")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<com.jobplatform.dto.response.EvidenceResponse> refresh(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        analysisService.refreshOne(id, principal.getId());
+        return ResponseEntity.ok(analysisService.evidenceFor(id, principal.getId()));
+    }
+
     @PutMapping("/{id}/status")
     @PreAuthorize("hasRole('COMPANY')")
     public ResponseEntity<ApplicationResponse> updateStatus(

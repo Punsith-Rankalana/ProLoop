@@ -4,7 +4,10 @@ import com.jobplatform.dto.request.CompanyProfileRequest;
 import com.jobplatform.dto.request.SeekerProfileRequest;
 import com.jobplatform.model.Role;
 import com.jobplatform.security.UserPrincipal;
+import com.jobplatform.cv.CvVersionService;
+import com.jobplatform.model.CvVersion;
 import com.jobplatform.service.FileStorageService;
+import com.jobplatform.storage.CvFileRules;
 import com.jobplatform.service.ProfileServiceRegistry;
 import com.jobplatform.service.impl.CompanyProfileServiceImpl;
 import com.jobplatform.service.impl.SeekerProfileServiceImpl;
@@ -25,6 +28,7 @@ public class ProfileController {
     private final SeekerProfileServiceImpl seekerProfileService;
     private final CompanyProfileServiceImpl companyProfileService;
     private final FileStorageService fileStorageService;
+    private final CvVersionService cvVersionService;
 
     @GetMapping("/me")
     public ResponseEntity<Object> getMyProfile(@AuthenticationPrincipal UserPrincipal principal) {
@@ -57,7 +61,9 @@ public class ProfileController {
     public ResponseEntity<Object> uploadCv(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam("file") MultipartFile file) {
-        String cvUrl = fileStorageService.store(file, "cv");
-        return ResponseEntity.ok(seekerProfileService.attachCv(principal.getId(), cvUrl));
+        seekerProfileService.getProfile(principal.getId()); // 404 before anything is written
+        // Every upload becomes an immutable CV version (the same file again reuses the existing one).
+        CvVersion version = cvVersionService.addUpload(principal.getId(), file);
+        return ResponseEntity.ok(seekerProfileService.attachCv(principal.getId(), version.getFileKey(), version.getOriginalName()));
     }
 }
