@@ -2,34 +2,10 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import ProfileSidebar from '../components/ProfileSidebar'
+import VacancyCard from '../components/VacancyCard'
 import { getVacancyMatches } from '../api/matchingApi'
 
 const TRACKS = [['', 'All'], ['JOB', 'Jobs'], ['INTERNSHIP', 'Internships'], ['FREELANCING', 'Freelance']]
-
-function Card({ c, onOpen }) {
-  const where = c.workMode === 'REMOTE' ? 'Remote'
-    : [c.officeCity, c.officeCountry].filter(Boolean).join(', ') + (c.workMode === 'HYBRID' ? ' · Hybrid' : c.workMode === 'ON_SITE' ? ' · On-site' : '')
-  return (
-    <div className="feed-card" onClick={() => onOpen(c.id)} style={{ cursor: 'pointer', ...(c.topMatch ? { borderColor: 'var(--primary)', borderWidth: '2px' } : {}) }}>
-      {c.topMatch && <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--primary)', marginBottom: '4px' }}>★ TOP MATCH</div>}
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
-        <div>
-          <div style={{ fontWeight: 700 }}>{c.title}</div>
-          <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
-            {c.companyName} · {c.sector}{c.employmentType ? ` · ${c.employmentType === 'PART_TIME' ? 'Part-time' : 'Full-time'}` : ''}{where ? ` · ${where}` : ''}
-          </div>
-        </div>
-        <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-          <div style={{ fontWeight: 700, fontSize: '1.1rem' }}>{c.score == null ? '—' : `${c.score}%`}</div>
-          {c.needsReview && <div style={{ fontSize: '0.7rem', color: '#7a5200' }}>Needs review</div>}
-        </div>
-      </div>
-      <ul style={{ margin: '8px 0 0 18px', padding: 0, fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
-        {c.explanation.map((line) => <li key={line}>{line}</li>)}
-      </ul>
-    </div>
-  )
-}
 
 export default function MatchesPage() {
   const navigate = useNavigate()
@@ -63,6 +39,7 @@ export default function MatchesPage() {
 
   const toggle = (key) => setFilters((f) => ({ ...f, [key]: !f[key] }))
   const open = (id) => navigate(`/listings/${id}`)
+  const checkFit = (id) => navigate(`/chat?fit=${id}`)
   const items = data ? [...data.items, ...extra] : []
 
   return (
@@ -95,8 +72,8 @@ export default function MatchesPage() {
             </div>
           )}
 
-          {!loading && data?.topMatch && <Card c={data.topMatch} onOpen={open} />}
-          {!loading && items.map((c) => <Card key={c.id} c={c} onOpen={open} />)}
+          {!loading && data?.topMatch && <VacancyCard c={data.topMatch} onOpen={open} onCheckFit={checkFit} />}
+          {!loading && items.map((c) => <VacancyCard key={c.id} c={c} onOpen={open} onCheckFit={checkFit} />)}
 
           {data?.hasMore && (
             <button className="btn btn--outline" onClick={loadMore} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show more'}</button>

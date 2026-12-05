@@ -50,6 +50,15 @@ public class Application {
 
     private String cvOriginalName;
 
+    /** The CV version submitted. Set once at apply time and never changed: later edits create new versions. */
+    private String cvVersionId;
+    private int cvVersionNumber;
+
+    /** ScoreStatus name: CURRENT, PENDING_REFRESH, PENDING_CV, NEEDS_REVIEW or LEGACY. */
+    private String scoreStatus;
+    /** Criteria version of the listing that matchScore was calculated against. */
+    private int scoreCriteriaVersion;
+
     @CreatedDate
     private Instant appliedAt;
 

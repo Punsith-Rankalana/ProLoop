@@ -33,3 +33,14 @@ export async function openCv(path) {
     throw e
   }
 }
+
+
+// ── CV versions (seeker). A version is never edited: a change creates the next one. ──
+export const listCvVersions = () => client.get('/cv/versions')
+export const getCvVersion = (id) => client.get(`/cv/versions/${id}`)
+export const createBuilderCv = (data = {}) => client.post('/cv/versions/builder', data)   // { label?, summary? }
+export const uploadCvVersion = (file) => {
+  const form = new FormData()
+  form.append('file', file)
+  return client.post('/cv/versions/upload', form)
+}

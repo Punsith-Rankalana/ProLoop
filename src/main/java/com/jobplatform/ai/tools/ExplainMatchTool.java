@@ -69,7 +69,7 @@ public class ExplainMatchTool implements AgentTool {
         out.put("company", ToolSupport.clip(listing.getCompanyName(), 80));
         out.put("matchScore", match.score());
         out.put("skillPoints", match.skillScore());
-        out.put("trackPoints", match.sectorScore());
+        out.put("sectorPoints", match.sectorScore());
         out.put("experiencePoints", match.experienceScore());
         out.put("matchedSkills", match.matchedSkills());
         out.put("missingSkills", match.missingSkills());

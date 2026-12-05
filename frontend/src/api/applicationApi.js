@@ -11,3 +11,6 @@ export const getListingApplications = (listingId, params = {}) =>
 
 export const updateApplicationStatus = (id, status) =>
   client.put(`/applications/${id}/status`, { status })
+/** Company: criteria match, matched requirements with excerpts, relevant experience, review flags. */
+export const getApplicationEvidence = (id) => client.get(`/applications/${id}/evidence`)
+export const refreshApplicationAnalysis = (id) => client.post(`/applications/${id}/refresh-analysis`)

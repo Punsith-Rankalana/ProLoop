@@ -1,6 +1,8 @@
 package com.jobplatform.service.impl;
 
-import com.jobplatform.ai.MatchScorer;
+import com.jobplatform.cv.ApplicationAnalysisService;
+import com.jobplatform.cv.CvVersionService;
+import com.jobplatform.cv.ScoreStatus;
 import com.jobplatform.dto.request.ApplicationRequest;
 import com.jobplatform.dto.request.ApplicationStatusRequest;
 import com.jobplatform.dto.response.ApplicationResponse;
@@ -35,7 +37,8 @@ public class ApplicationServiceImpl implements ApplicationService {
     private final SeekerProfileRepository seekerProfileRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
-    private final MatchScorer matchScorer;
+    private final CvVersionService cvVersionService;
+    private final ApplicationAnalysisService analysisService;
 
     @Override
     public ApplicationResponse apply(String seekerId, ApplicationRequest request) {
@@ -53,20 +56,27 @@ public class ApplicationServiceImpl implements ApplicationService {
         SeekerProfile seekerProfile = seekerProfileRepository.findByUserId(seekerId)
                 .orElse(SeekerProfile.builder().userId(seekerId).build());
 
-        MatchScorer.MatchResult match = matchScorer.score(seekerProfile, listing);
+        // The seeker picks (or, with no CVs yet, gets a snapshot of) a CV version. The application keeps that reference for good.
+        CvVersion cv = cvVersionService.resolveForApplication(seekerId, request.getCvVersionId(), seekerProfile);
 
         Application application = Application.builder()
                 .listingId(listing.getId())
                 .companyId(listing.getCompanyId())
                 .seekerId(seekerId)
                 .coverNote(request.getCoverNote())
-                .matchScore(match.score())
-                .matchedSkills(match.matchedSkills())
-                .cvFileKey(seekerProfile.getCvFileKey())
-                .cvOriginalName(seekerProfile.getCvOriginalName())
+                .matchScore(0)
+                .cvFileKey(cv.getFileKey())
+                .cvOriginalName(cv.getOriginalName())
+                .cvVersionId(cv.getId())
+                .cvVersionNumber(cv.getVersion())
+                .scoreStatus(ScoreStatus.PENDING_CV.name())
+                .scoreCriteriaVersion(listing.getCriteriaVersion())
                 .build();
 
         applicationRepository.save(application);
+        // Scores a builder CV at once; an uploaded CV stays PENDING_CV until it has been read. Never fails the application.
+        analysisService.analyse(application);
+        application = applicationRepository.findById(application.getId()).orElse(application);
 
         String seekerName = userRepository.findById(seekerId).map(User::getName).orElse("A candidate");
         notificationService.send(
@@ -203,6 +213,8 @@ public class ApplicationServiceImpl implements ApplicationService {
                 .status(app.getStatus())
                 .coverNote(app.getCoverNote())
                 .matchScore(app.getMatchScore())
+                .scoreStatus(app.getScoreStatus() == null ? ScoreStatus.LEGACY.name() : app.getScoreStatus())
+                .cvVersionNumber(app.getCvVersionNumber())
                 .matchedSkills(app.getMatchedSkills())
                 .appliedAt(app.getAppliedAt());
 

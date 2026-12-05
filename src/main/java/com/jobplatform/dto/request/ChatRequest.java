@@ -13,4 +13,7 @@ public class ChatRequest {
     @NotBlank
     @Size(max = 2000)
     private String message;
+
+    /** The vacancy the seeker is looking at in the UI, if any ("this job"). */
+    private String selectedListingId;
 }

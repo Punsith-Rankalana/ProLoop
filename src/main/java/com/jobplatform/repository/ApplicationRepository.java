@@ -18,5 +18,7 @@ public interface ApplicationRepository extends MongoRepository<Application, Stri
 
     Page<Application> findByListingIdAndStatusNot(String listingId, ApplicationStatus status, Pageable pageable);
 
+    Page<Application> findByCvVersionId(String cvVersionId, Pageable pageable);
+
     boolean existsByListingIdAndSeekerId(String listingId, String seekerId);
 }

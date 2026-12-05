@@ -10,4 +10,7 @@ public class ApplicationRequest {
     private String listingId;
 
     private String coverNote;
+
+    /** The CV version to submit. Required when the seeker already has CVs; see CvVersionService.resolveForApplication. */
+    private String cvVersionId;
 }

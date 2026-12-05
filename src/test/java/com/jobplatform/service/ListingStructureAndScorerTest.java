@@ -32,11 +32,12 @@ class ListingStructureAndScorerTest {
     @Mock ListingRepository listings;
     @Mock CompanyProfileRepository companies;
     @Mock ExamRepository exams;
+    @Mock com.jobplatform.cv.ApplicationAnalysisService analysis;
     ListingServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new ListingServiceImpl(listings, companies, exams, new ListingMapper());
+        service = new ListingServiceImpl(listings, companies, exams, new ListingMapper(), analysis);
     }
 
     private ListingRequest request() {
@@ -95,5 +96,51 @@ class ListingStructureAndScorerTest {
         Listing listing = Listing.builder().requiredSkills(List.of("JavaScript")).build();
         SeekerProfile seeker = SeekerProfile.builder().skills(List.of("Java")).build();
         assertEquals(0, scorer.score(seeker, listing).score(), "no overlap and no semantic score means excluded");
+    }
+
+    // ── editing criteria ─────────────────────────────────────────────────────
+
+    private Listing existing() {
+        when(companies.findByUserId("c1")).thenReturn(Optional.empty());
+        service.createListing("c1", request());
+        ArgumentCaptor<Listing> saved = ArgumentCaptor.forClass(Listing.class);
+        verify(listings).save(saved.capture());
+        Listing created = saved.getValue();
+        created.setId("L1");
+        created.setCompanyId("c1");
+        created.setStatus(ListingStatus.OPEN);
+        clearInvocations(listings);
+        when(listings.findById("L1")).thenReturn(Optional.of(created));
+        return created;
+    }
+
+    @Test
+    void changingTheCriteriaBumpsTheVersionAndQueuesARefreshForEveryApplicant() {
+        Listing l = existing();
+        ListingRequest edit = request();
+        edit.setRequiredSkills(List.of("JS", "Postman", "Jira")); // a new required skill
+
+        service.updateListing("c1", "L1", edit);
+
+        assertEquals(2, l.getCriteriaVersion());
+        assertEquals(List.of("javascript", "postman", "jira"), l.getRequiredSkillIds());
+        verify(analysis).refreshForListing("L1");
+    }
+
+    @Test
+    void savingTheSameCriteriaAgainChangesNothingAndRecalculatesNothing() {
+        Listing l = existing();
+        service.updateListing("c1", "L1", request());
+        assertEquals(1, l.getCriteriaVersion());
+        verify(analysis, never()).refreshForListing(any());
+    }
+
+    @Test
+    void onlyTheOwnerCanEditAndOnlyWhileOpen() {
+        Listing l = existing();
+        assertThrows(com.jobplatform.exception.ResourceNotFoundException.class, () -> service.updateListing("other", "L1", request()));
+        l.setStatus(ListingStatus.CLOSED);
+        assertThrows(InvalidRequestException.class, () -> service.updateListing("c1", "L1", request()));
+        verify(analysis, never()).refreshForListing(any());
     }
 }

@@ -76,6 +76,19 @@ public class ListingController {
         return ResponseEntity.ok(listingService.getListing(id));
     }
 
+    /**
+     * Company: edit an open listing. If the matching criteria change, the listing's criteria version goes up and every
+     * applicant's score is marked pending and recalculated, so old and new scores are never mixed.
+     */
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<ListingResponse> update(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody ListingRequest request) {
+        return ResponseEntity.ok(listingService.updateListing(principal.getId(), id, request));
+    }
+
     /** Company: close a listing. */
     @PutMapping("/{id}/close")
     @PreAuthorize("hasRole('COMPANY')")
