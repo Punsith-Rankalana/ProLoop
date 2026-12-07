@@ -21,6 +21,25 @@ public class ExamAttemptResponse {
     private int examVersion;
     private String listingTitle;
     private List<Integer> answers;
+    private List<String> textAnswers;
+    /** NONE, PENDING, PARTIAL or REVIEWED. While not REVIEWED the score is provisional: open answers count as zero. */
+    private String reviewStatus;
+    private int autoPoints;
+    private int totalPoints;
+    private List<com.jobplatform.model.ManualScore> manualScores;
+    /** Recruiter view only: the open-ended questions with their rubric and answer key, for marking. Null for candidates. */
+    private List<ReviewItem> reviewItems;
+
+    @lombok.Data
+    @lombok.AllArgsConstructor
+    @lombok.NoArgsConstructor
+    public static class ReviewItem {
+        private int index;
+        private String text;
+        private int points;
+        private List<com.jobplatform.model.RubricCriterion> rubric;
+        private String answerKey;
+    }
     private int score;
     private int correctCount;
     private int totalQuestions;

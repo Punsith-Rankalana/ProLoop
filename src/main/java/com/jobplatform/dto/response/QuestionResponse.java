@@ -15,5 +15,8 @@ public class QuestionResponse {
     private int index;
     private String text;
     private List<String> options;
+    /** MULTIPLE_CHOICE or OPEN_ENDED. */
+    private String type;
+    private int points;
     // correctOptionIndex intentionally omitted
 }

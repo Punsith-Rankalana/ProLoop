@@ -16,4 +16,10 @@ public class QuestionWithAnswerResponse {
     private String text;
     private List<String> options;
     private int correctOptionIndex;
+    private String type;
+    private int points;
+    /** Recruiter-only. */
+    private java.util.List<com.jobplatform.model.RubricCriterion> rubric;
+    private String answerKey;
+    private String skill;
 }

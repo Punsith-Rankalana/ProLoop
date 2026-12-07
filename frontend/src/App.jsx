@@ -12,6 +12,7 @@ import ListingsPage from './pages/ListingsPage'
 import MatchesPage from './pages/MatchesPage'
 import ChatPage from './pages/ChatPage'
 import CvPage from './pages/CvPage'
+import ExamGeneratePage from './pages/ExamGeneratePage'
 import ListingDetailPage from './pages/ListingDetailPage'
 import MatchedCandidatesPage from './pages/MatchedCandidatesPage'
 import ListingApplicationsPage from './pages/ListingApplicationsPage'
@@ -72,6 +73,7 @@ export default function App() {
             <Route path="/listings/my" element={<MyListingsPage />} />
             <Route path="/listings/:listingId/exam/build" element={<ExamBuilderPage />} />
             <Route path="/listings/:listingId/exam/preview" element={<ExamPreviewPage />} />
+            <Route path="/listings/:listingId/exam/generate" element={<ExamGeneratePage />} />
             <Route path="/listings/:listingId/exam/attempts" element={<ExamAttemptsPage />} />
             <Route path="/listings/:id/matches" element={<MatchedCandidatesPage />} />
             <Route path="/listings/:id/applications" element={<ListingApplicationsPage />} />

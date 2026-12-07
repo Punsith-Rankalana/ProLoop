@@ -38,6 +38,17 @@ public class ExamAttempt {
     /** Selected option index per question, same order as Exam.questions. */
     private List<Integer> answers;
 
+    /** Written answers per question, same order as Exam.questions (null for multiple-choice questions). */
+    private List<String> textAnswers;
+    /** Points from automatically graded questions. */
+    private int autoPoints;
+    private int totalPoints;
+    /** Points a recruiter awarded to open-ended answers so far. */
+    private List<ManualScore> manualScores;
+    /** NONE (no open questions), PENDING, PARTIAL or REVIEWED. */
+    private String reviewStatus;
+    private Instant reviewedAt;
+
     /** Percentage score 0–100. */
     private int score;
 
