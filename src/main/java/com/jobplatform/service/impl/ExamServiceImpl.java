@@ -2,6 +2,7 @@ package com.jobplatform.service.impl;
 
 import com.jobplatform.dto.request.AssignExamRequest;
 import com.jobplatform.dto.request.ExamRequest;
+import com.jobplatform.dto.request.ReviewAttemptRequest;
 import com.jobplatform.dto.request.SubmitAttemptRequest;
 import com.jobplatform.dto.response.AssignExamResponse;
 import com.jobplatform.dto.response.ExamAssignmentResponse;
@@ -10,7 +11,11 @@ import com.jobplatform.dto.response.ExamAttemptResponse;
 import com.jobplatform.dto.response.ExamResponse;
 import com.jobplatform.dto.response.QuestionResponse;
 import com.jobplatform.dto.response.QuestionWithAnswerResponse;
+import com.jobplatform.exam.ExamDraftValidator;
+import com.jobplatform.exam.ExamMapping;
+import com.jobplatform.exam.ExamScoring;
 import com.jobplatform.exception.AlreadyAppliedException;
+import com.jobplatform.exception.InvalidRequestException;
 import com.jobplatform.exception.ResourceNotFoundException;
 import com.jobplatform.model.*;
 import com.jobplatform.repository.*;
@@ -49,32 +54,34 @@ public class ExamServiceImpl implements ExamService {
 
     @Override
     public ExamResponse createExam(String companyId, String listingId, ExamRequest request) {
-        Listing listing = listingRepository.findById(listingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
-
-        if (!listing.getCompanyId().equals(companyId)) {
-            throw new ResourceNotFoundException("Listing not found");
+        List<ExamDraftValidator.Q> qs = request.getQuestions().stream().map(ExamMapping::fromRequest).collect(Collectors.toList());
+        List<String> problems = ExamDraftValidator.problemsOf(qs);
+        if (!problems.isEmpty()) {
+            throw new InvalidRequestException(String.join(" ", problems));
         }
+        return createExamFromDraft(companyId, listingId, request.getTitle(), request.getTimeLimitMinutes(),
+                ExamMapping.toQuestions(qs), "MANUAL", null, null);
+    }
+
+    @Override
+    public ExamResponse createExamFromDraft(String companyId, String listingId, String title, int timeLimitMinutes,
+                                            List<Question> questions, String source, String duplicatedFromExamId, String draftId) {
+        requireOwnedListing(listingId, companyId);
 
         // Never delete or modify an existing exam: it may already be assigned or attempted. Save the next version.
         int nextVersion = examRepository.findFirstByListingIdOrderByVersionDesc(listingId)
                 .map(e -> e.getVersion() + 1).orElse(1);
 
-        List<Question> questions = request.getQuestions().stream()
-                .map(q -> Question.builder()
-                        .text(q.getText())
-                        .options(q.getOptions())
-                        .correctOptionIndex(q.getCorrectOptionIndex())
-                        .build())
-                .collect(Collectors.toList());
-
         Exam exam = Exam.builder()
                 .listingId(listingId)
                 .companyId(companyId)
                 .version(nextVersion)
-                .title(request.getTitle())
+                .title(title)
                 .questions(questions)
-                .timeLimitMinutes(request.getTimeLimitMinutes())
+                .timeLimitMinutes(timeLimitMinutes)
+                .source(source)
+                .duplicatedFromExamId(duplicatedFromExamId)
+                .draftId(draftId)
                 .build();
 
         examRepository.save(exam);
@@ -117,16 +124,19 @@ public class ExamServiceImpl implements ExamService {
         List<Question> questions = exam.getQuestions();
         List<Integer> answers = request.getAnswers();
 
-        // Score — count correct answers
-        int correct = 0;
-        for (int i = 0; i < Math.min(questions.size(), answers.size()); i++) {
-            if (answers.get(i) != null && answers.get(i) == questions.get(i).getCorrectOptionIndex()) {
-                correct++;
-            }
+        // Multiple choice is graded here. Open-ended answers wait for a recruiter, so they count as zero until then.
+        List<ExamScoring.Spec> specs = new ArrayList<>();
+        for (Question q : questions) {
+            specs.add(new ExamScoring.Spec(ExamMapping.isMultipleChoice(q), ExamMapping.pointsOf(q), q.getCorrectOptionIndex()));
         }
-
-        int score = questions.isEmpty() ? 0
-                : (int) Math.round((double) correct / questions.size() * 100);
+        ExamScoring.Result graded = ExamScoring.grade(specs, answers);
+        int openCount = (int) questions.stream().filter(q -> !ExamMapping.isMultipleChoice(q)).count();
+        List<String> textAnswers = new ArrayList<>();
+        for (int i = 0; i < questions.size(); i++) {
+            String t = request.getTextAnswers() != null && i < request.getTextAnswers().size() ? request.getTextAnswers().get(i) : null;
+            textAnswers.add(ExamMapping.isMultipleChoice(questions.get(i)) || t == null || t.isBlank() ? null : t.trim());
+        }
+        int score = graded.percent();
 
         String seekerName = userRepository.findById(seekerId)
                 .map(User::getName).orElse("Unknown");
@@ -139,8 +149,13 @@ public class ExamServiceImpl implements ExamService {
                 .examVersion(exam.getVersion())
                 .applicationId(assignment == null ? null : assignment.getApplicationId())
                 .answers(answers)
+                .textAnswers(textAnswers)
+                .autoPoints(graded.autoPoints())
+                .totalPoints(graded.totalMax())
+                .manualScores(new ArrayList<>())
+                .reviewStatus(ExamScoring.reviewStatus(openCount, 0))
                 .score(score)
-                .correctCount(correct)
+                .correctCount(graded.correctCount())
                 .totalQuestions(questions.size())
                 .build();
 
@@ -157,7 +172,7 @@ public class ExamServiceImpl implements ExamService {
         notificationService.send(
                 exam.getCompanyId(),
                 NotificationType.EXAM_SUBMITTED,
-                seekerName + " submitted an assessment for \u201c" + listingTitleForNotif + "\u201d",
+                seekerName + " submitted an assessment for \u201c" + listingTitleForNotif + "\u201d" + (openCount > 0 ? " (written answers need review)" : ""),
                 attempt.getId(),
                 "/listings/" + exam.getListingId() + "/exam/attempts"
         );
@@ -183,12 +198,13 @@ public class ExamServiceImpl implements ExamService {
     @Override
     public List<ExamAttemptResponse> getAttemptsForListing(String listingId, String companyId) {
         requireOwnedListing(listingId, companyId);
+        Map<String, Exam> examCache = new java.util.HashMap<>();
         return examAttemptRepository.findByListingId(listingId).stream()
                 .sorted((a, b) -> {
                     int byScore = Integer.compare(b.getScore(), a.getScore());
                     return byScore != 0 ? byScore : String.valueOf(a.getId()).compareTo(String.valueOf(b.getId()));
                 })
-                .map(this::toAttemptResponse)
+                .map(a -> withReviewItems(toAttemptResponse(a), a, examCache))
                 .collect(Collectors.toList());
     }
 
@@ -256,6 +272,49 @@ public class ExamServiceImpl implements ExamService {
     }
 
     @Override
+    public ExamAttemptResponse reviewAttempt(String companyId, String attemptId, ReviewAttemptRequest request) {
+        ExamAttempt attempt = examAttemptRepository.findById(attemptId)
+                .orElseThrow(() -> new ResourceNotFoundException("Attempt not found"));
+        Exam exam = examRepository.findById(attempt.getExamId())
+                .orElseThrow(() -> new ResourceNotFoundException("Attempt not found"));
+        if (companyId == null || !companyId.equals(exam.getCompanyId())) {
+            throw new ResourceNotFoundException("Attempt not found");
+        }
+
+        List<Question> questions = exam.getQuestions();
+        Map<Integer, ManualScore> marks = new java.util.TreeMap<>();
+        if (attempt.getManualScores() != null) {
+            for (ManualScore m : attempt.getManualScores()) marks.put(m.getQuestionIndex(), m);
+        }
+        for (ReviewAttemptRequest.Item item : request.getScores()) {
+            int i = item.getQuestionIndex();
+            if (i < 0 || i >= questions.size() || ExamMapping.isMultipleChoice(questions.get(i))) {
+                throw new InvalidRequestException("Question " + (i + 1) + " is not an open-ended question");
+            }
+            int max = ExamMapping.pointsOf(questions.get(i));
+            if (item.getPoints() < 0 || item.getPoints() > max) {
+                throw new InvalidRequestException("Question " + (i + 1) + ": points must be between 0 and " + max);
+            }
+            marks.put(i, ManualScore.builder().questionIndex(i).points(item.getPoints())
+                    .comment(item.getComment() == null || item.getComment().isBlank() ? null : item.getComment().trim()).build());
+        }
+
+        int openCount = (int) questions.stream().filter(q -> !ExamMapping.isMultipleChoice(q)).count();
+        int reviewedPoints = marks.values().stream().mapToInt(ManualScore::getPoints).sum();
+        attempt.setManualScores(new ArrayList<>(marks.values()));
+        attempt.setReviewStatus(ExamScoring.reviewStatus(openCount, marks.size()));
+        attempt.setScore(ExamScoring.percent(attempt.getAutoPoints() + reviewedPoints, attempt.getTotalPoints()));
+        attempt.setReviewedAt(java.time.Instant.now());
+        examAttemptRepository.save(attempt);
+
+        if (ExamScoring.REVIEWED.equals(attempt.getReviewStatus())) {
+            notificationService.send(attempt.getSeekerId(), NotificationType.EXAM_REVIEWED,
+                    "Your assessment has been marked", attempt.getId(), "/exams/my-attempts");
+        }
+        return withReviewItems(toAttemptResponse(attempt), attempt, new java.util.HashMap<>());
+    }
+
+    @Override
     public List<ExamAttemptResponse> getMyAttempts(String seekerId) {
         return examAttemptRepository.findBySeekerId(seekerId).stream()
                 .sorted((a, b) -> b.getSubmittedAt().compareTo(a.getSubmittedAt()))
@@ -270,6 +329,21 @@ public class ExamServiceImpl implements ExamService {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /** Adds the rubric and answer key of the open-ended questions. Only ever used on recruiter endpoints. */
+    private ExamAttemptResponse withReviewItems(ExamAttemptResponse r, ExamAttempt a, Map<String, Exam> cache) {
+        Exam exam = cache.computeIfAbsent(a.getExamId(), id -> examRepository.findById(id).orElse(null));
+        if (exam == null || exam.getQuestions() == null) return r;
+        List<ExamAttemptResponse.ReviewItem> items = new ArrayList<>();
+        for (int i = 0; i < exam.getQuestions().size(); i++) {
+            Question q = exam.getQuestions().get(i);
+            if (!ExamMapping.isMultipleChoice(q)) {
+                items.add(new ExamAttemptResponse.ReviewItem(i, q.getText(), ExamMapping.pointsOf(q), q.getRubric(), q.getAnswerKey()));
+            }
+        }
+        r.setReviewItems(items);
+        return r;
+    }
 
     private Listing requireOwnedListing(String listingId, String companyId) {
         Listing listing = listingRepository.findById(listingId)
@@ -302,8 +376,13 @@ public class ExamServiceImpl implements ExamService {
             questions.add(QuestionWithAnswerResponse.builder()
                     .index(i)
                     .text(q.getText())
-                    .options(q.getOptions())
+                    .options(q.getOptions() == null ? new ArrayList<>() : q.getOptions())
                     .correctOptionIndex(q.getCorrectOptionIndex())
+                    .type(ExamMapping.isMultipleChoice(q) ? ExamDraftValidator.MCQ : ExamDraftValidator.OPEN)
+                    .points(ExamMapping.pointsOf(q))
+                    .rubric(q.getRubric())
+                    .answerKey(q.getAnswerKey())
+                    .skill(q.getSkill())
                     .build());
         }
         return ExamCompanyResponse.builder()
@@ -313,6 +392,8 @@ public class ExamServiceImpl implements ExamService {
                 .version(exam.getVersion())
                 .timeLimitMinutes(exam.getTimeLimitMinutes())
                 .questionCount(qs.size())
+                .source(exam.getSource())
+                .totalPoints(qs.stream().mapToInt(ExamMapping::pointsOf).sum())
                 .createdAt(exam.getCreatedAt())
                 .questions(questions)
                 .build();
@@ -326,7 +407,9 @@ public class ExamServiceImpl implements ExamService {
             questions.add(QuestionResponse.builder()
                     .index(i)
                     .text(q.getText())
-                    .options(q.getOptions())
+                    .options(q.getOptions() == null ? new ArrayList<>() : q.getOptions())
+                    .type(ExamMapping.isMultipleChoice(q) ? ExamDraftValidator.MCQ : ExamDraftValidator.OPEN)
+                    .points(ExamMapping.pointsOf(q))
                     .build());
         }
         return ExamResponse.builder()
@@ -356,6 +439,11 @@ public class ExamServiceImpl implements ExamService {
                 .listingTitle(listingTitle)
                 .examVersion(a.getExamVersion())
                 .answers(a.getAnswers())
+                .textAnswers(a.getTextAnswers())
+                .reviewStatus(a.getReviewStatus() == null ? ExamScoring.NONE : a.getReviewStatus())
+                .autoPoints(a.getAutoPoints())
+                .totalPoints(a.getTotalPoints())
+                .manualScores(a.getManualScores())
                 .score(a.getScore())
                 .correctCount(a.getCorrectCount())
                 .totalQuestions(a.getTotalQuestions())

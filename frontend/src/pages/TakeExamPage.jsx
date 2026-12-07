@@ -9,6 +9,7 @@ export default function TakeExamPage() {
 
   const [exam, setExam] = useState(null)
   const [answers, setAnswers] = useState([])
+  const [texts, setTexts] = useState([])
   const [submitted, setSubmitted] = useState(false)
   const [existing, setExisting] = useState(null)
   const [result, setResult] = useState(null)
@@ -25,6 +26,7 @@ export default function TakeExamPage() {
         const examData = res.data
         setExam(examData)
         setAnswers(new Array(examData.questions.length).fill(null))
+        setTexts(new Array(examData.questions.length).fill(''))
         const attemptRes = await getMyAttempt(examData.id).catch(() => null)
         if (attemptRes?.data && attemptRes.data.attempted !== false) {
           setExisting(attemptRes.data); setSubmitted(true); setResult(attemptRes.data)
@@ -48,13 +50,14 @@ export default function TakeExamPage() {
     clearInterval(timerRef.current)
     setSubmitting(true); setError('')
     try {
-      const res = await submitAttempt(exam.id, answers.map((a) => a ?? 0))
+      const res = await submitAttempt(exam.id, answers.map((a) => a ?? 0), texts)
       setResult(res.data); setSubmitted(true)
     } catch (e) { setError(e.response?.data?.message || 'Failed to submit.') }
     finally { setSubmitting(false) }
   }
 
-  const answeredCount = answers.filter((a) => a !== null).length
+  const isOpen = (q) => q.type === 'OPEN_ENDED'
+  const answeredCount = (exam?.questions || []).filter((q, i) => (isOpen(q) ? (texts[i] || '').trim() !== '' : answers[i] !== null)).length
 
   if (loading) return <><Navbar /><div style={{ padding: '40px', textAlign: 'center', color: 'var(--ink-muted)' }}>Loading exam…</div></>
 
@@ -68,7 +71,17 @@ export default function TakeExamPage() {
             <div style={{ fontFamily: 'var(--font-display)', fontSize: '1.1rem', fontWeight: 700 }}>{existing ? 'Your previous result' : 'Exam submitted!'}</div>
             <div style={{ color: 'var(--ink-muted)', fontSize: '0.85rem', marginTop: '4px' }}>{exam?.title}</div>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: '3rem', fontWeight: 700, color, margin: '20px 0 6px' }}>{result.score}%</div>
-            <div style={{ color: 'var(--ink-muted)', fontSize: '0.9rem' }}>{result.correctCount} / {result.totalQuestions} correct</div>
+            <div style={{ color: 'var(--ink-muted)', fontSize: '0.9rem' }}>{result.correctCount} multiple-choice correct</div>
+            {result.reviewStatus && result.reviewStatus !== 'NONE' && result.reviewStatus !== 'REVIEWED' && (
+              <div style={{ marginTop: '10px', color: '#7a5200', fontSize: '0.85rem' }}>
+                This score is provisional. Your written answers have not been marked yet, and they count as zero until they are.
+              </div>
+            )}
+            {result.reviewStatus === 'REVIEWED' && result.manualScores?.some((m) => m.comment) && (
+              <div style={{ marginTop: '10px', fontSize: '0.85rem', textAlign: 'left' }}>
+                {result.manualScores.filter((m) => m.comment).map((m) => <p key={m.questionIndex}><b>Question {m.questionIndex + 1}:</b> {m.comment}</p>)}
+              </div>
+            )}
             <div style={{ marginTop: '20px', fontSize: '0.85rem', color: 'var(--ink-muted)' }}>
               {result.score >= 70 ? '🎉 Great work — visible to the company alongside your application.' : result.score >= 40 ? '💪 Decent score, visible with your application.' : '📚 Keep practising. The company can still review your application.'}
             </div>
@@ -103,7 +116,14 @@ export default function TakeExamPage() {
               <span style={{ color: 'var(--ink-light)', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', marginRight: '8px' }}>Q{qi + 1}</span>
               {q.text}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {isOpen(q) && (
+              <>
+                <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', marginBottom: '6px' }}>Written answer · {q.points} points · marked by the company</div>
+                <textarea value={texts[qi] || ''} rows={7} maxLength={6000} placeholder="Type your answer here…"
+                  onChange={(e) => setTexts((prev) => { const n = [...prev]; n[qi] = e.target.value; return n })} style={{ width: '100%' }} />
+              </>
+            )}
+            {!isOpen(q) && <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {q.options.map((opt, oi) => {
                 const selected = answers[qi] === oi
                 return (
@@ -114,7 +134,7 @@ export default function TakeExamPage() {
                   </button>
                 )
               })}
-            </div>
+            </div>}
           </div>
         ))}
 

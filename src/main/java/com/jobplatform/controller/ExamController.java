@@ -2,6 +2,7 @@ package com.jobplatform.controller;
 
 import com.jobplatform.dto.request.AssignExamRequest;
 import com.jobplatform.dto.request.ExamRequest;
+import com.jobplatform.dto.request.ReviewAttemptRequest;
 import com.jobplatform.dto.request.SubmitAttemptRequest;
 import com.jobplatform.dto.response.AssignExamResponse;
 import com.jobplatform.dto.response.ExamAssignmentResponse;
@@ -86,6 +87,16 @@ public class ExamController {
             @PathVariable String listingId,
             @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.ok(examService.getAttemptsForListing(listingId, principal.getId()));
+    }
+
+    /** Company: mark the open-ended answers of one attempt against the rubric. Updates the percentage. */
+    @PutMapping("/attempts/{attemptId}/review")
+    @PreAuthorize("hasRole('COMPANY')")
+    public ResponseEntity<ExamAttemptResponse> review(
+            @PathVariable String attemptId,
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody ReviewAttemptRequest request) {
+        return ResponseEntity.ok(examService.reviewAttempt(principal.getId(), attemptId, request));
     }
 
     /** Seeker: submit answers. Auto-scored immediately. */

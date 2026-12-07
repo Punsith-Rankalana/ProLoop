@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
@@ -27,6 +28,7 @@ import java.util.Optional;
  */
 @Slf4j
 @Service
+@Profile("!mock-ai")
 public class GeminiLlmClient implements LlmClient {
 
     private static final int MAX_ATTEMPTS = 3;
