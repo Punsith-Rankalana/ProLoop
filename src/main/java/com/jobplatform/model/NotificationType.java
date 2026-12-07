@@ -9,5 +9,6 @@ public enum NotificationType {
     INTERVIEW_CANCELLED,
     RATING_RECEIVED,
     EXAM_SUBMITTED,
-    EXAM_ASSIGNED
+    EXAM_ASSIGNED,
+    EXAM_REVIEWED
 }

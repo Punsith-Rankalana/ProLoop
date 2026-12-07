@@ -53,7 +53,7 @@ export default function MyExamAttemptsPage() {
                 <ScoreRing score={attempt.score} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '0.95rem' }}>{attempt.listingTitle || 'Assessment'}</div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: '2px' }}>{attempt.correctCount} / {attempt.totalQuestions} correct · {date}</div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: '2px' }}>{attempt.correctCount} multiple-choice correct · {date}{attempt.reviewStatus && !['NONE', 'REVIEWED'].includes(attempt.reviewStatus) && ' · provisional, written answers awaiting review'}</div>
                 </div>
                 <span style={{ fontSize: '0.78rem', color: 'var(--primary)', fontWeight: 600 }}>View →</span>
               </div>

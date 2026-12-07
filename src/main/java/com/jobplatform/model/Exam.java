@@ -39,6 +39,11 @@ public class Exam {
     /** 0 = no time limit. */
     private int timeLimitMinutes;
 
+    /** MANUAL, AI_GENERATED or DUPLICATE. Informational. */
+    private String source;
+    private String duplicatedFromExamId;
+    private String draftId;
+
     @CreatedDate
     private Instant createdAt;
 }

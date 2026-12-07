@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import ProfileSidebar from '../components/ProfileSidebar'
-import { getExamPreview } from '../api/examApi'
+import { duplicateExamToDraft, getExamPreview } from '../api/examApi'
 
 export default function ExamPreviewPage() {
   const { listingId } = useParams()
@@ -36,7 +36,10 @@ export default function ExamPreviewPage() {
           {noExam && (
             <div className="card" style={{ padding: '48px', textAlign: 'center' }}>
               <p style={{ color: 'var(--ink-muted)', marginBottom: '16px' }}>No exam created for this listing yet.</p>
-              <button className="btn btn--primary" onClick={() => navigate(`/listings/${listingId}/exam/build`)}>Build Exam</button>
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+                <button className="btn btn--primary" onClick={() => navigate(`/listings/${listingId}/exam/generate`)}>Generate with AI</button>
+                <button className="btn btn--outline" onClick={() => navigate(`/listings/${listingId}/exam/build`)}>Build by hand</button>
+              </div>
             </div>
           )}
 
@@ -44,7 +47,8 @@ export default function ExamPreviewPage() {
             <>
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.1rem', fontWeight: 700, marginBottom: '4px' }}>{exam.title}</h2>
               <p style={{ fontSize: '0.85rem', color: 'var(--ink-muted)', marginBottom: '12px' }}>
-                {exam.questionCount} question{exam.questionCount !== 1 ? 's' : ''}{exam.timeLimitMinutes > 0 && ` · ${exam.timeLimitMinutes} min`}
+                Version {exam.version} · {exam.questionCount} question{exam.questionCount !== 1 ? 's' : ''} · {exam.totalPoints} points{exam.timeLimitMinutes > 0 && ` · ${exam.timeLimitMinutes} min`}
+                {exam.source === 'AI_GENERATED' && ' · written with AI and approved by you'}
               </p>
 
               <div className="info-banner">👁 Preview mode — correct answers are visible only to you, highlighted in green.</div>
@@ -55,8 +59,16 @@ export default function ExamPreviewPage() {
                     <span style={{ color: 'var(--ink-light)', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', marginRight: '8px' }}>Q{qi + 1}</span>
                     {q.text}
                   </div>
+                  {q.type === 'OPEN_ENDED' && (
+                    <div style={{ fontSize: '0.85rem' }}>
+                      <div style={{ color: 'var(--ink-muted)', marginBottom: '4px' }}>Written answer · {q.points} points</div>
+                      <b>Marking rubric</b>
+                      <ul style={{ margin: '2px 0 6px 18px', padding: 0 }}>{q.rubric?.map((r, i) => <li key={i}>{r.criterion} ({r.points})</li>)}</ul>
+                      {q.answerKey && <p><b>Answer key:</b> {q.answerKey}</p>}
+                    </div>
+                  )}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    {q.options.map((opt, oi) => {
+                    {(q.options || []).map((opt, oi) => {
                       const isCorrect = oi === q.correctOptionIndex
                       return (
                         <div key={oi} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: `2px solid ${isCorrect ? 'var(--success)' : 'var(--border)'}`, background: isCorrect ? 'var(--success-soft)' : 'var(--bg)' }}>
@@ -71,7 +83,9 @@ export default function ExamPreviewPage() {
               ))}
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '16px', justifyContent: 'flex-end' }}>
-                <button className="btn btn--ghost" onClick={() => navigate(`/listings/${listingId}/exam/build`)}>Edit Questions</button>
+                <button className="btn btn--ghost" onClick={() => duplicateExamToDraft(exam.id, listingId).then((r) => navigate(`/listings/${listingId}/exam/generate?draft=${r.data.id}`))}>Copy to a new draft</button>
+                <button className="btn btn--ghost" onClick={() => navigate(`/listings/${listingId}/exam/generate`)}>Generate with AI</button>
+                <button className="btn btn--ghost" onClick={() => navigate(`/listings/${listingId}/exam/build`)}>Build by hand</button>
                 <button className="btn btn--primary" onClick={() => navigate(`/listings/${listingId}/exam/attempts`)}>View Results</button>
               </div>
             </>

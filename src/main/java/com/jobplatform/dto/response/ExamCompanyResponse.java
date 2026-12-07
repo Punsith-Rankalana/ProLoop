@@ -18,6 +18,8 @@ public class ExamCompanyResponse {
     private String title;
     private int version;
     private int timeLimitMinutes;
+    private String source;
+    private int totalPoints;
     private int questionCount;
     private Instant createdAt;
     private List<QuestionWithAnswerResponse> questions;
