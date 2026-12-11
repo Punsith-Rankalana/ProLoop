@@ -33,11 +33,12 @@ class ListingStructureAndScorerTest {
     @Mock CompanyProfileRepository companies;
     @Mock ExamRepository exams;
     @Mock com.jobplatform.cv.ApplicationAnalysisService analysis;
+    @Mock org.springframework.data.mongodb.core.MongoTemplate mongo;
     ListingServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new ListingServiceImpl(listings, companies, exams, new ListingMapper(), analysis);
+        service = new ListingServiceImpl(listings, companies, exams, new ListingMapper(), analysis, mongo);
     }
 
     private ListingRequest request() {

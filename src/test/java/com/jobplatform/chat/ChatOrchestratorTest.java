@@ -42,12 +42,14 @@ class ChatOrchestratorTest {
     @Mock ChatSessionRepository sessions;
     @Mock IntentInterpreter interpreter;
     @Mock ChatAgentService legacy;
+    @Mock com.jobplatform.cv.CvVersionService cvVersions;
+    @Mock com.jobplatform.repository.CvExtractionRepository extractions;
     ChatOrchestrator chat;
     final AtomicReference<ChatSession> stored = new AtomicReference<>();
 
     @BeforeEach
     void setUp() {
-        chat = new ChatOrchestrator(search, listings, profiles, sessions, interpreter, new MatchingProperties(), legacy);
+        chat = new ChatOrchestrator(search, listings, profiles, sessions, interpreter, new MatchingProperties(), legacy, cvVersions, extractions);
         lenient().when(profiles.findByUserId("s1")).thenReturn(Optional.of(SeekerProfile.builder().userId("s1")
                 .skills(List.of("Postman")).skillIds(List.of("postman")).country("Sri Lanka").build()));
         lenient().when(sessions.save(any(ChatSession.class))).thenAnswer(i -> {

@@ -58,6 +58,8 @@ public class Application {
     private String scoreStatus;
     /** Criteria version of the listing that matchScore was calculated against. */
     private int scoreCriteriaVersion;
+    /** AnalysisBuilder.SCORING_VERSION that produced matchScore. A score of another scoring version is not current. */
+    private int scoreScoringVersion;
 
     @CreatedDate
     private Instant appliedAt;

@@ -32,7 +32,7 @@ public class ChatController {
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody ChatRequest request) {
         return ResponseEntity.ok(chat.handle(principal.getId(), request.getSessionId(), request.getMessage(),
-                request.getSelectedListingId()));
+                request.getSelectedListingId(), request.getEvidenceSource(), request.getCvVersionId()));
     }
 
     /** "Find matches", "Find internships", "Check my fit". Never calls AI. */
@@ -40,7 +40,8 @@ public class ChatController {
     public ResponseEntity<ChatReply> action(
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody ChatActionRequest request) {
-        return ResponseEntity.ok(chat.action(principal.getId(), request.getSessionId(), request.getAction(), request.getListingId()));
+        return ResponseEntity.ok(chat.action(principal.getId(), request.getSessionId(), request.getAction(), request.getListingId(),
+                request.getEvidenceSource(), request.getCvVersionId()));
     }
 
     /** Questions and answers of one conversation, for reopening the chat. */

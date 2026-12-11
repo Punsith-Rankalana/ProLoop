@@ -30,6 +30,7 @@ public class ListingServiceImpl implements ListingService {
     private final ExamRepository examRepository;
     private final ListingMapper listingMapper;
     private final com.jobplatform.cv.ApplicationAnalysisService analysisService;
+    private final org.springframework.data.mongodb.core.MongoTemplate mongo;
 
     @Override
     public ListingResponse createListing(String companyId, ListingRequest request) {
@@ -88,20 +89,40 @@ public class ListingServiceImpl implements ListingService {
 
     @Override
     public List<ListingResponse> getCompanyListings(String companyId) {
-        return listingRepository.findByCompanyId(companyId).stream()
-                .map(l -> listingMapper.toResponse(l, examRepository.existsByListingId(l.getId())))
-                .collect(Collectors.toList());
+        List<Listing> own = listingRepository.findByCompanyId(companyId);
+        java.util.Set<String> withExam = listingsWithExam(own);
+        return own.stream().map(l -> listingMapper.toResponse(l, withExam.contains(l.getId()))).collect(Collectors.toList());
     }
 
-    @Override
-    public List<ListingResponse> getOpenListings(Sector sector) {
-        List<Listing> listings = sector != null
-                ? listingRepository.findBySectorAndStatus(sector, ListingStatus.OPEN)
-                : listingRepository.findByStatus(ListingStatus.OPEN);
+    private static final int DEFAULT_PAGE = 10;
+    private static final int MAX_PAGE = 50;
 
-        return listings.stream()
-                .map(l -> listingMapper.toResponse(l, examRepository.existsByListingId(l.getId())))
-                .collect(Collectors.toList());
+    @Override
+    public com.jobplatform.dto.response.CursorPageResponse<ListingResponse> browseOpenListings(Sector sector, String search, String cursor, int size) {
+        int pageSize = size <= 0 ? DEFAULT_PAGE : Math.min(size, MAX_PAGE);
+        com.jobplatform.listing.ListingCursor position = com.jobplatform.listing.ListingCursor.decode(cursor);
+        org.springframework.data.mongodb.core.query.Query query = com.jobplatform.listing.ListingBrowseQuery.build(
+                sector, search, position, pageSize, java.time.Instant.now());
+
+        List<Listing> rows = mongo.find(query, Listing.class);
+        boolean hasMore = rows.size() > pageSize;
+        List<Listing> page = hasMore ? rows.subList(0, pageSize) : rows;
+
+        java.util.Set<String> withExam = listingsWithExam(page); // one lookup for the whole page, not one per listing
+        List<ListingResponse> items = page.stream().map(l -> listingMapper.toResponse(l, withExam.contains(l.getId()))).collect(Collectors.toList());
+        String next = null;
+        if (hasMore && !page.isEmpty()) {
+            Listing last = page.get(page.size() - 1);
+            next = new com.jobplatform.listing.ListingCursor(last.getCreatedAt().toEpochMilli(), last.getId()).encode();
+        }
+        return new com.jobplatform.dto.response.CursorPageResponse<>(items, next, hasMore, pageSize);
+    }
+
+    /** Which of these listings have an exam, with a single query. */
+    private java.util.Set<String> listingsWithExam(List<Listing> listings) {
+        if (listings.isEmpty()) return java.util.Set.of();
+        return examRepository.findListingIdsByListingIdIn(listings.stream().map(Listing::getId).collect(Collectors.toList()))
+                .stream().map(com.jobplatform.model.Exam::getListingId).collect(Collectors.toSet());
     }
 
     @Override

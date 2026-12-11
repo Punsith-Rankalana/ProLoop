@@ -12,7 +12,11 @@ public interface ListingService {
 
     List<ListingResponse> getCompanyListings(String companyId);
 
-    List<ListingResponse> getOpenListings(Sector sector);
+    /**
+     * One page of open, not-yet-closed listings, newest first. Track, search words, open status and closing time are applied by
+     * the database before the page is cut. Pass the returned cursor to get the next page.
+     */
+    com.jobplatform.dto.response.CursorPageResponse<ListingResponse> browseOpenListings(Sector sector, String search, String cursor, int size);
 
     ListingResponse getListing(String listingId);
 

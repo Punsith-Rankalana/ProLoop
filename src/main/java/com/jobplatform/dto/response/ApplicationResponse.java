@@ -28,6 +28,10 @@ public class ApplicationResponse {
     private String scoreStatus;
     /** The CV version submitted with this application. */
     private int cvVersionNumber;
+    /** The percentage, only while the score is current for this vacancy's criteria (CURRENT or NEEDS_REVIEW). Otherwise null. */
+    private Integer currentMatchScore;
+    /** An older, profile-based score (LEGACY only). Not comparable with current scores. */
+    private Integer olderScore;
 
     // ── Listing info ─────────────────────────────────────
     private String listingId;

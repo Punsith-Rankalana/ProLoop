@@ -18,6 +18,31 @@ public enum ScoreStatus {
         return this == CURRENT || this == NEEDS_REVIEW;
     }
 
+    /**
+     * The status a recruiter should SEE. A stored CURRENT or NEEDS_REVIEW only holds while the score was calculated against the
+     * vacancy's present criteria version and the present scoring version. Otherwise it is PENDING_REFRESH, whatever was stored, so a
+     * late or missed update can never make an old score look current.
+     */
+    public static ScoreStatus effective(String stored, int scoreCriteriaVersion, int listingCriteriaVersion,
+                                        int scoreScoringVersion, int currentScoringVersion) {
+        ScoreStatus s = parse(stored);
+        if ((s == CURRENT || s == NEEDS_REVIEW)
+                && (scoreCriteriaVersion != listingCriteriaVersion || scoreScoringVersion != currentScoringVersion)) {
+            return PENDING_REFRESH;
+        }
+        return s;
+    }
+
+    /** Unknown or missing values count as LEGACY: scored before CV evidence was recorded. */
+    public static ScoreStatus parse(String stored) {
+        if (stored == null) return LEGACY;
+        try {
+            return valueOf(stored);
+        } catch (IllegalArgumentException e) {
+            return LEGACY;
+        }
+    }
+
     public static ScoreStatus of(boolean analysisExists, int analysisCriteriaVersion, int listingCriteriaVersion,
                                  int analysisScoringVersion, int currentScoringVersion, boolean needsReview) {
         if (!analysisExists) return PENDING_CV;

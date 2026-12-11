@@ -262,6 +262,11 @@ public class ExamGenerationService {
         Exam exam = exams.findById(examId).filter(e -> companyId != null && companyId.equals(e.getCompanyId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Exam not found"));
         Listing target = ownedListing(targetListingId == null || targetListingId.isBlank() ? exam.getListingId() : targetListingId, companyId);
+        if (!com.jobplatform.listing.ListingRules.isOpen(target.getStatus(), target.getOpenUntil(), target.getClosesAt(), Instant.now())) {
+            throw new InvalidRequestException("Only open vacancies can receive a copy of an exam.");
+        }
+        // A draft, never an exam: it cannot be assigned until the recruiter edits and approves it for THIS vacancy. The source exam,
+        // its version number and anything already assigned from it are not touched.
         ExamDraft draft = drafts.save(ExamDraft.builder().companyId(companyId).listingId(target.getId()).title(exam.getTitle())
                 .timeLimitMinutes(exam.getTimeLimitMinutes())
                 .questions(ExamMapping.toQuestions(ExamMapping.toQs(exam.getQuestions())))

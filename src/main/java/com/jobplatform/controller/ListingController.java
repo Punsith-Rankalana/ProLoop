@@ -62,12 +62,18 @@ public class ListingController {
         return ResponseEntity.ok(listingService.getCompanyListings(principal.getId()));
     }
 
-    /** Seeker: browse all open listings, optionally filtered by sector. */
+    /**
+     * Seeker: one page of open listings, newest first. Track (sector), search words, open status and closing time are applied in
+     * the database. Pass nextCursor from the previous page as cursor to continue. size is 1 to 50 (default 10). Uses no AI.
+     */
     @GetMapping
     @PreAuthorize("hasAnyRole('STUDENT', 'FREELANCER')")
-    public ResponseEntity<List<ListingResponse>> browse(
-            @RequestParam(required = false) Sector sector) {
-        return ResponseEntity.ok(listingService.getOpenListings(sector));
+    public ResponseEntity<com.jobplatform.dto.response.CursorPageResponse<ListingResponse>> browse(
+            @RequestParam(required = false) Sector sector,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(listingService.browseOpenListings(sector, q, cursor, size));
     }
 
     /** Any authenticated user: get a single listing. */
@@ -98,14 +104,18 @@ public class ListingController {
         return ResponseEntity.ok(listingService.closeListing(id, principal.getId()));
     }
 
-    /** Company: applicants of one of their own listings, ranked by score. Paginated. */
+    /**
+     * Company: applicants of one of their own listings. group=ranked (default) is the current ranking: only scores that are ready and
+     * calculated against the vacancy's current criteria. group=unranked lists everyone else who is not rejected, with the reason.
+     */
     @GetMapping("/{id}/matches")
     @PreAuthorize("hasRole('COMPANY')")
-    public ResponseEntity<PageResponse<MatchedCandidateResponse>> matches(
+    public ResponseEntity<com.jobplatform.dto.response.RankedApplicantsPage> matches(
             @PathVariable String id,
             @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "ranked") String group,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(matchingService.findMatches(id, principal.getId(), page, size));
+        return ResponseEntity.ok(matchingService.findMatches(id, principal.getId(), group, page, size));
     }
 }

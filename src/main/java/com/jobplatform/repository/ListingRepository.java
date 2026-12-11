@@ -17,6 +17,8 @@ public interface ListingRepository extends MongoRepository<Listing, String> {
 
     List<Listing> findBySectorAndStatus(Sector sector, ListingStatus status);
 
+    long countByStatus(ListingStatus status);
+
     /** Open listings still without a vector, in id order, for the bounded reindex. */
     Page<Listing> findByStatusAndEmbeddingHashIsNullAndIdGreaterThan(ListingStatus status, String afterId, Pageable pageable);
 }

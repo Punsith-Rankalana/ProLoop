@@ -24,6 +24,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -47,7 +48,7 @@ class MatchingAndApplicationAccessTest {
         MatchingServiceImpl matching = new MatchingServiceImpl(listings, applications, profiles, users);
         when(listings.findById("L1")).thenReturn(Optional.of(listing()));
 
-        assertThrows(ResourceNotFoundException.class, () -> matching.findMatches("L1", "other-company", 0, 20));
+        assertThrows(ResourceNotFoundException.class, () -> matching.findMatches("L1", "other-company", "ranked", 0, 20));
         verifyNoInteractions(applications, profiles, users);
     }
 
@@ -55,18 +56,21 @@ class MatchingAndApplicationAccessTest {
     void matchesOnlyReadApplicantsOfThatListingAndNeverScanAllSeekers() {
         MatchingServiceImpl matching = new MatchingServiceImpl(listings, applications, profiles, users);
         when(listings.findById("L1")).thenReturn(Optional.of(listing()));
-        Application a = Application.builder().id("a1").listingId("L1").seekerId("s1").matchScore(80).build();
-        when(applications.findByListingIdAndStatusNot(eq("L1"), eq(ApplicationStatus.REJECTED), any(Pageable.class)))
+        Application a = Application.builder().id("a1").listingId("L1").seekerId("s1").matchScore(80).scoreStatus("CURRENT")
+                .scoreCriteriaVersion(1).scoreScoringVersion(com.jobplatform.cv.AnalysisBuilder.SCORING_VERSION).build();
+        when(applications.findRanked(eq("L1"), eq(1), eq(com.jobplatform.cv.AnalysisBuilder.SCORING_VERSION), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(a)));
+        when(applications.countNotRanked(eq("L1"), eq(1), anyInt())).thenReturn(0L);
         when(profiles.findByUserIdIn(any())).thenReturn(List.of(SeekerProfile.builder().userId("s1").build()));
         when(users.findAllById(any())).thenReturn(List.of(User.builder().id("s1").name("Sam").build()));
 
-        PageResponse<?> page = matching.findMatches("L1", "c1", 0, 1000);
+        var page = matching.findMatches("L1", "c1", "ranked", 0, 1000);
 
-        assertEquals(1, page.getItems().size());
+        assertEquals(1, page.items().size());
+        assertEquals(1, page.items().get(0).getRank());
         verify(profiles, never()).findAll();
         ArgumentCaptor<Pageable> p = ArgumentCaptor.forClass(Pageable.class);
-        verify(applications).findByListingIdAndStatusNot(eq("L1"), eq(ApplicationStatus.REJECTED), p.capture());
+        verify(applications).findRanked(eq("L1"), eq(1), anyInt(), p.capture());
         assertEquals(50, p.getValue().getPageSize(), "page size must be capped");
         assertNotNull(p.getValue().getSort().getOrderFor("id"), "id must be the final tie-breaker for stable pages");
     }
@@ -154,5 +158,46 @@ class MatchingAndApplicationAccessTest {
         req.setListingId("L1");
         assertNotNull(service.apply("s1", req));
         verify(applications).save(any(Application.class));
+    }
+
+    // ── deadlines are enforced on the server ─────────────────────────────────
+
+    private ApplicationServiceImpl applyService() {
+        return new ApplicationServiceImpl(applications, listings, profiles, users, notifications, cvVersions, analysis);
+    }
+
+    private com.jobplatform.dto.request.ApplicationRequest applyRequest() {
+        com.jobplatform.dto.request.ApplicationRequest req = new com.jobplatform.dto.request.ApplicationRequest();
+        req.setListingId("L1");
+        return req;
+    }
+
+    @Test
+    void applyingAfterTheClosingTimeIsRejectedEvenIfTheStatusIsStillOpen() {
+        Listing expired = Listing.builder().id("L1").companyId("c1").status(ListingStatus.OPEN)
+                .openUntil(java.time.Instant.now().minusSeconds(60)).build();
+        when(listings.findById("L1")).thenReturn(Optional.of(expired));
+
+        assertThrows(ResourceNotFoundException.class, () -> applyService().apply("s1", applyRequest()));
+
+        verify(applications, never()).save(any(Application.class));
+        verifyNoInteractions(cvVersions, analysis);
+    }
+
+    @Test
+    void applyingToAClosedListingIsRejected() {
+        Listing closed = Listing.builder().id("L1").companyId("c1").status(ListingStatus.CLOSED)
+                .openUntil(java.time.Instant.now().plusSeconds(86_400)).build();
+        when(listings.findById("L1")).thenReturn(Optional.of(closed));
+        assertThrows(ResourceNotFoundException.class, () -> applyService().apply("s1", applyRequest()));
+        verify(applications, never()).save(any(Application.class));
+    }
+
+    @Test
+    void anOlderListingWithOnlyAClosesAtIsAlsoEnforced() {
+        Listing old = Listing.builder().id("L1").companyId("c1").status(ListingStatus.OPEN).openUntil(null)
+                .closesAt(java.time.Instant.now().minusSeconds(5)).build();
+        when(listings.findById("L1")).thenReturn(Optional.of(old));
+        assertThrows(ResourceNotFoundException.class, () -> applyService().apply("s1", applyRequest()));
     }
 }

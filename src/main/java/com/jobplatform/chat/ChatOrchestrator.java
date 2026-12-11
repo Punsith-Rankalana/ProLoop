@@ -1,6 +1,8 @@
 package com.jobplatform.chat;
 
 import com.jobplatform.ai.ChatAgentService;
+import com.jobplatform.cv.CvEvidence;
+import com.jobplatform.cv.CvVersionService;
 import com.jobplatform.ai.IntentInterpreter;
 import com.jobplatform.ai.LlmClient;
 import com.jobplatform.dto.request.ChatActionRequest;
@@ -9,6 +11,7 @@ import com.jobplatform.exception.ResourceNotFoundException;
 import com.jobplatform.matching.*;
 import com.jobplatform.model.*;
 import com.jobplatform.repository.ChatSessionRepository;
+import com.jobplatform.repository.CvExtractionRepository;
 import com.jobplatform.repository.ListingRepository;
 import com.jobplatform.repository.SeekerProfileRepository;
 import lombok.RequiredArgsConstructor;
@@ -46,12 +49,23 @@ public class ChatOrchestrator {
     private final IntentInterpreter interpreter;
     private final MatchingProperties props;
     private final ChatAgentService legacy;
+    private final CvVersionService cvVersions;
+    private final CvExtractionRepository extractions;
 
     public ChatReply handle(String userId, String sessionId, String message, String uiListingId) {
-        return run(userId, sessionId, message, null, uiListingId);
+        return handle(userId, sessionId, message, uiListingId, null, null);
+    }
+
+    public ChatReply handle(String userId, String sessionId, String message, String uiListingId, String evidenceSource, String cvVersionId) {
+        return run(userId, sessionId, message, null, uiListingId, evidenceSource, cvVersionId);
     }
 
     public ChatReply action(String userId, String sessionId, ChatActionRequest.Action action, String listingId) {
+        return action(userId, sessionId, action, listingId, null, null);
+    }
+
+    public ChatReply action(String userId, String sessionId, ChatActionRequest.Action action, String listingId,
+                            String evidenceSource, String cvVersionId) {
         Intent preset = switch (action) {
             case FIND_MATCHES -> new Intent(Intent.Kind.FIND, null, null, null, null, false, null);
             case FIND_INTERNSHIPS -> new Intent(Intent.Kind.FIND, Sector.INTERNSHIP, null, null, null, false, null);
@@ -62,7 +76,7 @@ public class ChatOrchestrator {
             case FIND_INTERNSHIPS -> "Find internships";
             case CHECK_FIT -> "Check my fit";
         };
-        return run(userId, sessionId, label, preset, listingId);
+        return run(userId, sessionId, label, preset, listingId, evidenceSource, cvVersionId);
     }
 
     public List<LlmClient.DisplayMessage> transcript(String userId, String sessionId) {
@@ -81,13 +95,18 @@ public class ChatOrchestrator {
     // ── one message ──────────────────────────────────────────────────────────
 
     private record Out(String reply, List<VacancySearchService.Card> cards, FitAdvisor.FitReport fit,
-                       boolean needsSelection, List<String> next) {
+                       boolean needsSelection, List<String> next, ChatReply.Evidence evidence) {
+        Out(String reply, List<VacancySearchService.Card> cards, FitAdvisor.FitReport fit, boolean needsSelection, List<String> next) {
+            this(reply, cards, fit, needsSelection, next, null);
+        }
+
         static Out text(String reply, List<String> next) {
-            return new Out(reply, List.of(), null, false, next);
+            return new Out(reply, List.of(), null, false, next, null);
         }
     }
 
-    private ChatReply run(String userId, String sessionId, String userText, Intent preset, String uiListingId) {
+    private ChatReply run(String userId, String sessionId, String userText, Intent preset, String uiListingId,
+                          String evidenceSource, String cvVersionId) {
         SeekerProfile profile = profiles.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found"));
         ChatSession session = loadOrCreate(userId, sessionId);
@@ -108,11 +127,12 @@ public class ChatOrchestrator {
             }
         }
         if (notBlank(uiListingId)) state.setSelectedListingId(uiListingId);
+        applyEvidenceChoice(userId, state, evidenceSource, cvVersionId);
 
         Out out = switch (intent.kind()) {
             case FIND, REFINE -> find(profile, state, intent);
             case SELECT -> select(state, intent);
-            case CHECK_FIT, IMPROVE -> fit(profile, state, intent);
+            case CHECK_FIT, IMPROVE -> fit(userId, profile, state, intent);
             case HELP, UNKNOWN -> Out.text(HELP, List.of("Find matches", "Find internships"));
         };
 
@@ -123,7 +143,7 @@ public class ChatOrchestrator {
         ChatSession saved = sessions.save(session);
 
         return new ChatReply(saved.getId(), out.reply(), out.cards(), out.fit(), filtersOf(state.filters()),
-                selectedOf(state), out.needsSelection(), out.next(), usedAi);
+                selectedOf(state), out.needsSelection(), out.next(), usedAi, out.evidence());
     }
 
     // ── find ─────────────────────────────────────────────────────────────────
@@ -165,7 +185,7 @@ public class ChatOrchestrator {
 
     // ── fit and improve ──────────────────────────────────────────────────────
 
-    private Out fit(SeekerProfile profile, ChatState state, Intent intent) {
+    private Out fit(String userId, SeekerProfile profile, ChatState state, Intent intent) {
         String id = intent.ordinal() != null ? pick(state, intent.ordinal()) : state.getSelectedListingId();
         if (id == null) {
             VacancySearchService.Result r = search.search(profile, state.filters(), 0, CARDS);
@@ -183,13 +203,20 @@ public class ChatOrchestrator {
         }
         Listing l = found.get();
         state.setSelectedListingId(l.getId());
-        if (l.getStatus() != ListingStatus.OPEN) {
+        if (!com.jobplatform.listing.ListingRules.isOpen(l.getStatus(), l.getOpenUntil(), l.getClosesAt(), Instant.now())) {
             return Out.text(l.getTitle() + " at " + l.getCompanyName() + " is closed.", List.of("Find matches"));
         }
 
-        MatchCore.Breakdown b = MatchCore.score(VacancySearchService.candidateOf(profile), VacancySearchService.vacancyOf(l),
+        Evidence ev = resolveEvidence(userId, profile, state);
+        if (!ev.usable()) {
+            // The chosen CV cannot be used yet. Say why and offer the profile; do NOT switch on our own.
+            return new Out(ev.label() + " " + ev.problem() + " I have not switched to your profile. If you would like a profile-based check instead, choose \"Use my profile\".",
+                    List.of(), null, false, List.of("Use my profile"),
+                    new ChatReply.Evidence("CV", ev.label(), ev.status(), true, state.getCvVersionId()));
+        }
+        MatchCore.Breakdown b = MatchCore.score(ev.candidate(), VacancySearchService.vacancyOf(l),
                 props.weights(), YearMonth.now(ZoneOffset.UTC));
-        FitAdvisor.FitReport report = FitAdvisor.report(l.getTitle(), b, "profile");
+        FitAdvisor.FitReport report = FitAdvisor.report(l.getTitle(), b, ev.label());
         LocationRules.Fit loc = LocationRules.check(l.getWorkMode(), l.getEligibleLocations(), l.getOfficeCountry(), profile.getCountry());
         String name = l.getTitle() + " at " + l.getCompanyName();
 
@@ -198,12 +225,62 @@ public class ChatOrchestrator {
             List<String> lines = MatchExplainer.lines(b, loc);
             text = b.score() == null
                     ? name + " does not list specific skills or experience yet, so I cannot give a percentage."
-                    : "For " + name + " your match is " + b.score() + "%. " + String.join(". ", lines.subList(0, Math.min(2, lines.size()))) + "."
-                    + (b.needsReview() ? " Some evidence is missing, so treat this as a rough guide." : "");
+                    : "Based on " + ev.label() + ": for " + name + " your match is " + b.score() + "%. " + String.join(". ", lines.subList(0, Math.min(2, lines.size()))) + "."
+                    + (b.needsReview() || ev.note() != null ? " Some evidence is missing, so treat this as a rough guide." : "");
         } else {
-            text = improveSummary(name, report);
+            text = "Based on " + ev.label() + ". " + improveSummary(name, report);
         }
-        return new Out(text, List.of(), report, false, List.of("What should I improve?", "Find matches"));
+        if (ev.note() != null) text += " " + ev.note();
+        return new Out(text, List.of(), report, false, List.of("What should I improve?", "Find matches"),
+                new ChatReply.Evidence(ev.source(), ev.label(), "READY", false, ev.cvVersionId()));
+    }
+
+    /** The evidence a fit check is based on, and whether it can be used right now. */
+    private record Evidence(String source, String label, boolean usable, String status, String problem, String note,
+                            com.jobplatform.matching.MatchInputs.Candidate candidate, String cvVersionId) {
+    }
+
+    /**
+     * PROFILE (the default) uses the profile. CV uses exactly the chosen version: the saved structured data of a builder CV, or the
+     * saved reading of an uploaded file. Nothing is read again and no AI is called here. If the CV is still being read or could not be
+     * read, it says so and stays on the CV: only the seeker can choose to switch to the profile.
+     */
+    private Evidence resolveEvidence(String userId, SeekerProfile profile, ChatState state) {
+        if (!"CV".equals(state.getEvidenceSource())) {
+            return new Evidence("PROFILE", "your profile", true, "READY", null, null, VacancySearchService.candidateOf(profile), null);
+        }
+        CvVersion v = cvVersions.requireOwn(userId, state.getCvVersionId()); // 404 for anyone else's CV
+        String label = "CV version " + v.getVersion() + (CvVersion.UPLOAD.equals(v.getSource())
+                ? " (uploaded file " + v.getOriginalName() + ")" : " (saved from your profile)");
+        CvExtraction ex = extractions.findByCvVersionId(v.getId()).orElse(null);
+        if (ex == null || CvExtraction.PENDING.equals(ex.getStatus()) || CvExtraction.RUNNING.equals(ex.getStatus())) {
+            return new Evidence("CV", label, false, "PENDING", "is still being read, so it cannot be compared yet.", null, null, v.getId());
+        }
+        if (!ex.isReadable() || !CvExtraction.READY.equals(ex.getStatus())) {
+            return new Evidence("CV", label, false, "UNREADABLE", "could not be read (for example a scanned image or a protected file).", null, null, v.getId());
+        }
+        String note = ex.isEnriched() ? null : "Only skills were read from this file, so work history could not be checked.";
+        return new Evidence("CV", label, true, "READY", null, note, CvEvidence.candidateOf(ex.getContent()), v.getId());
+    }
+
+    /** Records an explicit choice from the seeker. A CV choice is checked for ownership at once. */
+    private void applyEvidenceChoice(String userId, ChatState state, String source, String cvVersionId) {
+        if (source == null || source.isBlank()) return;
+        if ("PROFILE".equalsIgnoreCase(source)) {
+            state.setEvidenceSource("PROFILE");
+            state.setCvVersionId(null);
+            return;
+        }
+        if (!"CV".equalsIgnoreCase(source)) {
+            throw new com.jobplatform.exception.InvalidRequestException("evidenceSource must be PROFILE or CV");
+        }
+        String id = notBlank(cvVersionId) ? cvVersionId : state.getCvVersionId();
+        if (!notBlank(id)) {
+            throw new com.jobplatform.exception.InvalidRequestException("Choose which CV to use");
+        }
+        cvVersions.requireOwn(userId, id);
+        state.setEvidenceSource("CV");
+        state.setCvVersionId(id);
     }
 
     static String improveSummary(String name, FitAdvisor.FitReport r) {

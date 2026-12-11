@@ -21,6 +21,10 @@ public class ChatState {
     private JobCategory category;
     /** The vacancy the seeker is asking about ("this job"). */
     private String selectedListingId;
+    /** What "check my fit" compares against: PROFILE (default) or CV. Only changes when the seeker chooses. */
+    private String evidenceSource;
+    /** The exact CV version used when evidenceSource is CV. */
+    private String cvVersionId;
     /** Listing ids of the last results, in the order shown, so "the second one" can be resolved. */
     @Builder.Default
     private List<String> lastResultIds = new ArrayList<>();
