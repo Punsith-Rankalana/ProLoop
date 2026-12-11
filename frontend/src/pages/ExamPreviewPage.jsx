@@ -115,28 +115,28 @@ export default function ExamPreviewPage() {
                 <button className="btn btn--ghost" onClick={openCopy}>Copy to another vacancy</button>
                 <button className="btn btn--ghost" onClick={() => navigate(`/listings/${listingId}/exam/generate`)}>Generate with AI</button>
                 <button className="btn btn--ghost" onClick={() => navigate(`/listings/${listingId}/exam/build`)}>Build by hand</button>
-                    {copyError && <p className="error-msg">{copyError}</p>}
-                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                      <button className="btn btn--primary btn--sm" disabled={copying || !targetId} onClick={confirmCopy}>{copying ? 'Copying…' : 'Create draft'}</button>
-                      <button className="btn btn--ghost btn--sm" onClick={() => setCopyOpen(false)}>Cancel</button>
-                    </div>
-                  </div>
-                )}
                 <button className="btn btn--primary" onClick={() => navigate(`/listings/${listingId}/exam/attempts`)}>View Results</button>
               </div>
 
-                {copyOpen && (
-                  <div className="card" style={{ padding: '12px', marginTop: '10px' }}>
-                    <b style={{ fontSize: '0.9rem' }}>Copy this exam (version {exam.version}) to</b>
-                    <p style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', margin: '2px 0 8px' }}>
-                      Questions, points, answer keys and rubrics are copied into a new draft. This exam and anything already assigned stay as they are.
-                      You must edit and approve the draft for that vacancy before assigning it.
-                    </p>
-                    {targets.length === 0 ? <p style={{ fontSize: '0.85rem' }}>You have no open vacancies to copy to.</p> : (
-                      <select value={targetId} onChange={(e) => setTargetId(e.target.value)} style={{ minWidth: '260px' }}>
-                        {targets.map((l) => <option key={l.id} value={l.id}>{l.title}{l.id === listingId ? ' (this vacancy, as a new version)' : ''}</option>)}
-                      </select>
-                    )}
+              {copyOpen && (
+                <div className="card" style={{ padding: '12px', marginTop: '10px' }}>
+                  <b style={{ fontSize: '0.9rem' }}>Copy this exam (version {exam.version}) to</b>
+                  <p style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', margin: '2px 0 8px' }}>
+                    Questions, points, answer keys and rubrics are copied into a new draft. This exam and anything already assigned stay as they are.
+                    You must edit and approve the draft for that vacancy before assigning it.
+                  </p>
+                  {targets.length === 0 ? <p style={{ fontSize: '0.85rem' }}>You have no open vacancies to copy to.</p> : (
+                    <select value={targetId} onChange={(e) => setTargetId(e.target.value)} style={{ minWidth: '260px' }}>
+                      {targets.map((l) => <option key={l.id} value={l.id}>{l.title}{l.id === listingId ? ' (this vacancy, as a new version)' : ''}</option>)}
+                    </select>
+                  )}
+                  {copyError && <p className="error-msg">{copyError}</p>}
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                    <button className="btn btn--primary btn--sm" disabled={copying || !targetId} onClick={confirmCopy}>{copying ? 'Copying…' : 'Create draft'}</button>
+                    <button className="btn btn--ghost btn--sm" onClick={() => setCopyOpen(false)}>Cancel</button>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
