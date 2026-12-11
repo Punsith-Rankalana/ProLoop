@@ -82,7 +82,7 @@ public class ApplicationAnalysisService {
 
         CvExtraction ex = extractions.findByCvVersionId(version.getId()).orElse(null);
         if (ex == null || CvExtraction.PENDING.equals(ex.getStatus()) || CvExtraction.RUNNING.equals(ex.getStatus())) {
-            setScore(app.getId(), null, null, ScoreStatus.PENDING_CV, listing.getCriteriaVersion());
+            setScore(app.getId(), listing.getId(), null, null, ScoreStatus.PENDING_CV, listing.getCriteriaVersion());
             return;
         }
 
@@ -96,8 +96,7 @@ public class ApplicationAnalysisService {
             result = read(row.getResultJson()); // same work done before: reuse it
         } else {
             CvContent content = ex.getContent() == null ? new CvContent() : ex.getContent();
-            MatchInputs.Candidate candidate = MatchInputs.Candidate.of(SkillRegistry.idsOf(content.getSkills()),
-                    content.getExperience(), content.getProjects(), content.getCoursework(), 0);
+            MatchInputs.Candidate candidate = CvEvidence.candidateOf(content);
             result = AnalysisBuilder.build(candidate, VacancySearchService.vacancyOf(listing), props.weights(),
                     YearMonth.now(ZoneOffset.UTC), content.getExcerpts(), new AnalysisBuilder.Quality(ex.isReadable(), ex.isEnriched()));
             analyses.save(ApplicationAnalysis.builder().applicationId(app.getId()).listingId(listing.getId())
@@ -107,15 +106,29 @@ public class ApplicationAnalysisService {
         List<String> supported = result.requirements().stream()
                 .filter(r -> r.required() && "SUPPORTED".equals(r.status())).map(AnalysisBuilder.Requirement::label).toList();
         ScoreStatus status = ScoreStatus.of(true, criteria, criteria, scoring, scoring, "NEEDS_REVIEW".equals(result.status()));
-        setScore(app.getId(), result.percent() == null ? 0 : result.percent(), supported, status, criteria);
+        setScore(app.getId(), listing.getId(), result.percent() == null ? 0 : result.percent(), supported, status, criteria);
     }
 
-    /** Targeted update, so a recruiter's concurrent shortlist decision is never overwritten. */
-    private void setScore(String applicationId, Integer percent, List<String> matchedSkills, ScoreStatus status, int criteriaVersion) {
-        Update u = new Update().set("scoreStatus", status.name()).set("scoreCriteriaVersion", criteriaVersion);
-        if (percent != null) u.set("matchScore", percent);
+    /**
+     * Stores a calculated score, safely against late background jobs:
+     *  1. The vacancy's criteria version is read AGAIN at write time. A job that calculated against an older version records
+     *     PENDING_REFRESH, never CURRENT, because the vacancy has moved on.
+     *  2. The update only applies while the stored score is not for a NEWER criteria version (scoreCriteriaVersion <= computed), so a
+     *     slow job can never overwrite a newer result.
+     * It is also a targeted update, so a recruiter's concurrent shortlist decision is never overwritten.
+     * Ranking and display additionally compare versions themselves (ScoreStatus.effective), so even a missed update cannot make
+     * an old score look current.
+     */
+    private void setScore(String applicationId, String listingId, Integer percent, List<String> matchedSkills,
+                          ScoreStatus statusIfLatest, int computedCriteria) {
+        int latest = listings.findById(listingId).map(Listing::getCriteriaVersion).orElse(computedCriteria);
+        ScoreStatus status = computedCriteria < latest ? ScoreStatus.PENDING_REFRESH : statusIfLatest;
+        Update u = new Update().set("scoreStatus", status.name()).set("scoreCriteriaVersion", computedCriteria);
+        if (percent != null) {
+            u.set("matchScore", percent).set("scoreScoringVersion", AnalysisBuilder.SCORING_VERSION);
+        }
         if (matchedSkills != null) u.set("matchedSkills", matchedSkills);
-        mongo.updateFirst(Query.query(Criteria.where("id").is(applicationId)), u, Application.class);
+        mongo.updateFirst(Query.query(Criteria.where("id").is(applicationId).and("scoreCriteriaVersion").lte(computedCriteria)), u, Application.class);
     }
 
     /** A CV version finished reading: analyse every application that submitted it. */
@@ -159,9 +172,10 @@ public class ApplicationAnalysisService {
         String source = version == null ? null : version.getSource();
 
         if (version == null) {
-            return new EvidenceResponse(applicationId, ScoreStatus.LEGACY.name(), app.getMatchScore(), "LEGACY", List.of(), List.of(),
+            return new EvidenceResponse(applicationId, ScoreStatus.LEGACY.name(), null, "LEGACY", List.of(), List.of(),
                     null, List.of(), 0, listing.getCriteriaVersion(), null, null, null,
-                    "This application was scored from the profile before CVs were versioned. Ask the applicant to apply again with a CV, or review the original CV.");
+                    "No submitted CV on record. This application was scored from the profile before submitted CVs were recorded, "
+                            + "so there is no current match percentage. You can still review the applicant and shortlist.");
         }
         Optional<ApplicationAnalysis> current = analyses.findByApplicationIdAndCvVersionIdAndCriteriaVersionAndScoringVersion(
                 applicationId, version.getId(), listing.getCriteriaVersion(), AnalysisBuilder.SCORING_VERSION);

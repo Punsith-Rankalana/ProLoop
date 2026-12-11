@@ -16,4 +16,9 @@ public class ChatActionRequest {
 
     /** The vacancy to check, for CHECK_FIT. When empty the chat uses the one already selected, or asks. */
     private String listingId;
+
+    /** For CHECK_FIT: "PROFILE" or "CV". */
+    private String evidenceSource;
+
+    private String cvVersionId;
 }

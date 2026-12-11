@@ -209,4 +209,17 @@ class ExamAttemptReviewTest {
         out.getAssigned().forEach(a -> assertEquals(4, a.getExamVersion()));
         verify(exams, never()).save(any());
     }
+
+    @Test
+    void aCopiedDraftCannotBeAssignedUntilItHasBeenApprovedForTheVacancy() {
+        // vacancy L2 only has a copied DRAFT: there is no exam in "exams" for it yet
+        when(listings.findById("L2")).thenReturn(Optional.of(Listing.builder().id("L2").companyId("c1").title("Tester").build()));
+        when(exams.findFirstByListingIdOrderByVersionDesc("L2")).thenReturn(Optional.empty());
+        AssignExamRequest req = new AssignExamRequest();
+        req.setApplicationIds(List.of("a1"));
+
+        assertThrows(ResourceNotFoundException.class, () -> service.assignExam("c1", "L2", req));
+
+        verify(assignments, never()).save(any());
+    }
 }

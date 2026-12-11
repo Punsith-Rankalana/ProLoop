@@ -25,7 +25,13 @@ export default function ExamGeneratePage() {
 
   useEffect(() => {
     const id = params.get('draft')
-    if (id) getExamDraft(id).then((r) => load(r.data)).catch(() => setError('Could not open that draft.'))
+    if (id) {
+      getExamDraft(id).then((r) => {
+        // A copied draft belongs to its destination vacancy: make sure its own exam page is the one showing it.
+        if (r.data.listingId !== listingId) { navigate(`/listings/${r.data.listingId}/exam/generate?draft=${id}`, { replace: true }); return }
+        load(r.data)
+      }).catch(() => setError('Could not open that draft.'))
+    }
   }, [params])
 
   const run = async (name, fn, okMessage) => {

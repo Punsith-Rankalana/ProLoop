@@ -27,7 +27,7 @@ export default function DashboardPage() {
     getMyProfile().then((r) => setProfile(r.data)).catch(() => {})
     if (isSeeker) {
       getMyApplications().then((r) => setApplications(r.data)).catch(() => {})
-      getOpenListings().then((r) => setRecentListings(r.data.slice(0, 5))).catch(() => {})
+      getOpenListings({ size: 5 }).then((r) => setRecentListings(r.data.items)).catch(() => {}) // only the 5 shown, not every open job
     } else {
       getMyListings().then((r) => setListings(r.data)).catch(() => {})
     }

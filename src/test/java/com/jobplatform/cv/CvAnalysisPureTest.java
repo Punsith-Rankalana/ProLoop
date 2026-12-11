@@ -163,4 +163,16 @@ class CvAnalysisPureTest {
         assertFalse(ScoreStatus.LEGACY.comparable());
         assertTrue(ScoreStatus.CURRENT.comparable());
     }
+
+    @Test
+    void theStatusShownComesFromTheVersionsNotJustTheStoredWord() {
+        int v = AnalysisBuilder.SCORING_VERSION;
+        assertEquals(ScoreStatus.CURRENT, ScoreStatus.effective("CURRENT", 2, 2, v, v));
+        assertEquals(ScoreStatus.PENDING_REFRESH, ScoreStatus.effective("CURRENT", 1, 2, v, v), "criteria changed since it was calculated");
+        assertEquals(ScoreStatus.PENDING_REFRESH, ScoreStatus.effective("NEEDS_REVIEW", 2, 2, 0, v), "never stamped with this scoring version");
+        assertEquals(ScoreStatus.PENDING_CV, ScoreStatus.effective("PENDING_CV", 1, 2, v, v));
+        assertEquals(ScoreStatus.LEGACY, ScoreStatus.effective("LEGACY", 0, 2, 0, v));
+        assertEquals(ScoreStatus.LEGACY, ScoreStatus.effective(null, 0, 2, 0, v), "no status at all means scored before CVs were recorded");
+        assertEquals(ScoreStatus.LEGACY, ScoreStatus.effective("SOMETHING_ELSE", 2, 2, v, v));
+    }
 }

@@ -3,11 +3,17 @@ import { useParams, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import ProfileSidebar from '../components/ProfileSidebar'
 import { duplicateExamToDraft, getExamPreview } from '../api/examApi'
+import { getMyListings } from '../api/listingApi'
 
 export default function ExamPreviewPage() {
   const { listingId } = useParams()
   const navigate = useNavigate()
   const [exam, setExam] = useState(null)
+  const [copyOpen, setCopyOpen] = useState(false)
+  const [targets, setTargets] = useState([])       // this company's vacancies that can receive a copy
+  const [targetId, setTargetId] = useState('')
+  const [copying, setCopying] = useState(false)
+  const [copyError, setCopyError] = useState('')
   const [loading, setLoading] = useState(true)
   const [noExam, setNoExam] = useState(false)
 
@@ -20,6 +26,29 @@ export default function ExamPreviewPage() {
       .catch(() => setNoExam(true))
       .finally(() => setLoading(false))
   }, [listingId])
+
+  // Only this company's OPEN vacancies that have not passed their closing time can receive a copy.
+  const openCopy = () => {
+    setCopyOpen(true); setCopyError('')
+    getMyListings().then((r) => {
+      const now = Date.now()
+      const eligible = r.data.filter((l) => l.status === 'OPEN' && (!l.closesAt || new Date(l.closesAt).getTime() > now))
+      setTargets(eligible)
+      setTargetId((cur) => cur || eligible.find((l) => l.id !== listingId)?.id || eligible[0]?.id || '')
+    }).catch(() => setCopyError('Could not load your vacancies.'))
+  }
+
+  const confirmCopy = async () => {
+    if (!targetId) return
+    setCopying(true); setCopyError('')
+    try {
+      const r = await duplicateExamToDraft(exam.id, targetId)
+      // open the draft on the DESTINATION vacancy's exam page; it must be edited and approved there before it can be assigned
+      navigate(`/listings/${r.data.listingId}/exam/generate?draft=${r.data.id}`)
+    } catch (e) {
+      setCopyError(e.response?.data?.message || 'Could not copy the exam.')
+    } finally { setCopying(false) }
+  }
 
   return (
     <>
@@ -83,11 +112,31 @@ export default function ExamPreviewPage() {
               ))}
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '16px', justifyContent: 'flex-end' }}>
-                <button className="btn btn--ghost" onClick={() => duplicateExamToDraft(exam.id, listingId).then((r) => navigate(`/listings/${listingId}/exam/generate?draft=${r.data.id}`))}>Copy to a new draft</button>
+                <button className="btn btn--ghost" onClick={openCopy}>Copy to another vacancy</button>
                 <button className="btn btn--ghost" onClick={() => navigate(`/listings/${listingId}/exam/generate`)}>Generate with AI</button>
                 <button className="btn btn--ghost" onClick={() => navigate(`/listings/${listingId}/exam/build`)}>Build by hand</button>
+                    {copyError && <p className="error-msg">{copyError}</p>}
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                      <button className="btn btn--primary btn--sm" disabled={copying || !targetId} onClick={confirmCopy}>{copying ? 'Copying…' : 'Create draft'}</button>
+                      <button className="btn btn--ghost btn--sm" onClick={() => setCopyOpen(false)}>Cancel</button>
+                    </div>
+                  </div>
+                )}
                 <button className="btn btn--primary" onClick={() => navigate(`/listings/${listingId}/exam/attempts`)}>View Results</button>
               </div>
+
+                {copyOpen && (
+                  <div className="card" style={{ padding: '12px', marginTop: '10px' }}>
+                    <b style={{ fontSize: '0.9rem' }}>Copy this exam (version {exam.version}) to</b>
+                    <p style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', margin: '2px 0 8px' }}>
+                      Questions, points, answer keys and rubrics are copied into a new draft. This exam and anything already assigned stay as they are.
+                      You must edit and approve the draft for that vacancy before assigning it.
+                    </p>
+                    {targets.length === 0 ? <p style={{ fontSize: '0.85rem' }}>You have no open vacancies to copy to.</p> : (
+                      <select value={targetId} onChange={(e) => setTargetId(e.target.value)} style={{ minWidth: '260px' }}>
+                        {targets.map((l) => <option key={l.id} value={l.id}>{l.title}{l.id === listingId ? ' (this vacancy, as a new version)' : ''}</option>)}
+                      </select>
+                    )}
             </>
           )}
         </div>

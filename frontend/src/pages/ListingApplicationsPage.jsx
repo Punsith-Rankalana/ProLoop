@@ -191,11 +191,21 @@ export default function ListingApplicationsPage() {
                 <span className={`status-badge status-badge--${app.status}`}>{app.status}</span>
               </div>
 
-              <div className="score-bar" style={{ marginBottom: '10px', opacity: ['PENDING_CV', 'PENDING_REFRESH', 'LEGACY'].includes(app.scoreStatus) ? 0.5 : 1 }}>
+              {app.currentMatchScore == null && (
+                <p style={{ fontSize: '0.82rem', color: '#7a5200', margin: '0 0 10px' }}>
+                  <b>{app.scoreStatus === 'PENDING_CV' ? 'Reading CV…' : app.scoreStatus === 'PENDING_REFRESH' ? 'Recalculating…' : 'Older profile-based score'}</b>
+                  {' · '}{app.scoreStatus === 'PENDING_CV' ? 'No percentage until the CV has been read.'
+                    : app.scoreStatus === 'PENDING_REFRESH' ? 'The vacancy changed, so the old percentage is not shown.'
+                    : 'Scored before submitted CVs were recorded; not comparable.'}
+                  {app.olderScore != null && <span style={{ color: 'var(--ink-muted)' }}> Older score {app.olderScore}%.</span>}
+                  {!app.cvUrl && app.scoreStatus === 'LEGACY' && <span style={{ color: 'var(--ink-muted)' }}> No submitted CV on record.</span>}
+                </p>
+              )}
+              <div className="score-bar" style={{ marginBottom: '10px', display: app.currentMatchScore == null ? 'none' : undefined }}>
                 <div className="score-bar__track">
-                  <div className="score-bar__fill" style={{ width: `${app.matchScore}%`, background: app.matchScore >= 70 ? 'var(--success)' : app.matchScore >= 40 ? 'var(--accent)' : 'var(--ink-muted)' }} />
+                  <div className="score-bar__fill" style={{ width: `${app.currentMatchScore ?? 0}%`, background: app.currentMatchScore >= 70 ? 'var(--success)' : app.currentMatchScore >= 40 ? 'var(--accent)' : 'var(--ink-muted)' }} />
                 </div>
-                <span className="score-bar__label" style={{ color: app.matchScore >= 70 ? 'var(--success)' : app.matchScore >= 40 ? 'var(--accent)' : 'var(--ink-muted)' }}>{app.scoreStatus === 'PENDING_CV' || app.scoreStatus === 'PENDING_REFRESH' ? STATUS_TEXT[app.scoreStatus] : `${app.matchScore}%${STATUS_TEXT[app.scoreStatus] ? ` · ${STATUS_TEXT[app.scoreStatus]}` : ''}`}</span>
+                <span className="score-bar__label" style={{ color: app.currentMatchScore >= 70 ? 'var(--success)' : app.currentMatchScore >= 40 ? 'var(--accent)' : 'var(--ink-muted)' }}>{app.currentMatchScore}%{app.scoreStatus === 'NEEDS_REVIEW' ? ' · needs review' : ''}</span>
               </div>
 
               {evidenceOpen === app.id && <EvidencePanel data={evidence[app.id]} onRefresh={() => recalc(app)} />}

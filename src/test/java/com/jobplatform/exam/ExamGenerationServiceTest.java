@@ -317,21 +317,106 @@ class ExamGenerationServiceTest {
 
     // ── duplicate and ownership ──────────────────────────────────────────────
 
+    private Exam sourceExam() {
+        List<Question> qs = new ArrayList<>();
+        qs.add(Question.builder().type("MULTIPLE_CHOICE").text("What does an API test check?").options(new ArrayList<>(List.of("Responses", "Colours", "Printers")))
+                .correctOptionIndex(0).points(2).skill("API Testing").build());
+        qs.add(Question.builder().type("OPEN_ENDED").text("Write 3 test cases for a login page.").points(6).answerKey("Valid, invalid and empty-field cases.")
+                .rubric(new ArrayList<>(List.of(new RubricCriterion("Valid login", 3), new RubricCriterion("Invalid credentials", 3)))).build());
+        return Exam.builder().id("e1").companyId("c1").listingId("L1").version(2).title("QA v2").timeLimitMinutes(15).questions(qs).build();
+    }
+
+    private Listing owned(String id, ListingStatus status) {
+        return Listing.builder().id(id).companyId("c1").title("Tester " + id).status(status)
+                .openUntil(java.time.Instant.now().plusSeconds(86_400)).build();
+    }
+
     @Test
-    void duplicatingGivesAnEditableDraftAndTouchesNoExam() {
-        Exam e = Exam.builder().id("e1").companyId("c1").listingId("L1").version(2).title("QA v2").timeLimitMinutes(15)
-                .questions(draftWith(2).getQuestions()).build();
+    void copyingToAnotherVacancyMakesAnEditableDraftWithEverythingCopiedAndTouchesNoExam() {
+        Exam e = sourceExam();
         when(exams.findById("e1")).thenReturn(Optional.of(e));
-        when(listings.findById("L2")).thenReturn(Optional.of(Listing.builder().id("L2").companyId("c1").title("Tester").build()));
+        when(listings.findById("L2")).thenReturn(Optional.of(owned("L2", ListingStatus.OPEN)));
 
         ExamDraftResponse r = service.duplicate("c1", "e1", "L2");
 
         assertEquals("L2", r.listingId());
         assertEquals("DUPLICATE", r.source());
+        assertEquals(15, r.timeLimitMinutes());
         assertEquals(2, r.questions().size());
-        assertNull(r.approvedExamId());
+        assertEquals(2, r.questions().get(0).getPoints());
+        assertEquals(0, r.questions().get(0).getCorrectOptionIndex());
+        assertEquals("API Testing", r.questions().get(0).getSkill());
+        assertEquals(6, r.questions().get(1).getPoints());
+        assertEquals("Valid, invalid and empty-field cases.", r.questions().get(1).getAnswerKey());
+        assertEquals(List.of("Valid login", "Invalid credentials"), r.questions().get(1).getRubric().stream().map(RubricCriterion::getCriterion).toList());
+        assertNull(r.approvedExamId(), "a copy is a draft until the recruiter approves it");
         verify(examService, never()).createExamFromDraft(any(), any(), any(), anyInt(), any(), any(), any(), any());
         verify(exams, never()).save(any());
+        verify(exams, never()).delete(any());
+    }
+
+    @Test
+    void theOriginalExamVersionIsUnchangedEvenWhenTheCopyIsEditedLater() {
+        Exam e = sourceExam();
+        when(exams.findById("e1")).thenReturn(Optional.of(e));
+        when(listings.findById("L2")).thenReturn(Optional.of(owned("L2", ListingStatus.OPEN)));
+        ArgumentCaptor<ExamDraft> saved = ArgumentCaptor.forClass(ExamDraft.class);
+
+        service.duplicate("c1", "e1", "L2");
+        verify(drafts).save(saved.capture());
+        ExamDraft copy = saved.getValue();
+        copy.getQuestions().get(0).setText("Changed in the copy");
+        copy.getQuestions().get(1).getRubric().get(0).setPoints(99);
+        copy.getQuestions().get(0).getOptions().set(0, "Changed option");
+
+        assertEquals(2, e.getVersion());
+        assertEquals("What does an API test check?", e.getQuestions().get(0).getText(), "no shared question objects");
+        assertEquals(3, e.getQuestions().get(1).getRubric().get(0).getPoints());
+        assertEquals("Responses", e.getQuestions().get(0).getOptions().get(0));
+    }
+
+    @Test
+    void aVacancyOwnedByAnotherCompanyIsRejectedAndNothingIsCreated() {
+        when(exams.findById("e1")).thenReturn(Optional.of(sourceExam()));
+        when(listings.findById("LX")).thenReturn(Optional.of(Listing.builder().id("LX").companyId("other-company").title("Not yours")
+                .status(ListingStatus.OPEN).openUntil(java.time.Instant.now().plusSeconds(86_400)).build()));
+
+        assertThrows(ResourceNotFoundException.class, () -> service.duplicate("c1", "e1", "LX"));
+
+        verify(drafts, never()).save(any());
+        verifyNoInteractions(examService);
+    }
+
+    @Test
+    void aClosedOrExpiredVacancyCannotReceiveACopy() {
+        when(exams.findById("e1")).thenReturn(Optional.of(sourceExam()));
+        when(listings.findById("L3")).thenReturn(Optional.of(owned("L3", ListingStatus.CLOSED)));
+        assertThrows(InvalidRequestException.class, () -> service.duplicate("c1", "e1", "L3"));
+
+        Listing expired = owned("L4", ListingStatus.OPEN);
+        expired.setOpenUntil(java.time.Instant.now().minusSeconds(30));
+        when(listings.findById("L4")).thenReturn(Optional.of(expired));
+        assertThrows(InvalidRequestException.class, () -> service.duplicate("c1", "e1", "L4"));
+        verify(drafts, never()).save(any());
+    }
+
+    @Test
+    void theCopyMustBeApprovedForItsOwnVacancyAndRecordsWhereItCameFrom() {
+        when(exams.findById("e1")).thenReturn(Optional.of(sourceExam()));
+        when(listings.findById("L2")).thenReturn(Optional.of(owned("L2", ListingStatus.OPEN)));
+        ArgumentCaptor<ExamDraft> saved = ArgumentCaptor.forClass(ExamDraft.class);
+        service.duplicate("c1", "e1", "L2");
+        verify(drafts).save(saved.capture());
+        ExamDraft copy = saved.getValue();
+        copy.setId("d2");
+        when(drafts.findByIdAndCompanyId("d2", "c1")).thenReturn(Optional.of(copy));
+        when(mongo.findAndModify(any(Query.class), any(UpdateDefinition.class), any(FindAndModifyOptions.class), eq(ExamDraft.class))).thenAnswer(i -> copy);
+        when(examService.createExamFromDraft(any(), any(), any(), anyInt(), any(), any(), any(), any()))
+                .thenReturn(ExamResponse.builder().id("e9").version(1).build());
+
+        service.approve("c1", "d2");
+
+        verify(examService).createExamFromDraft(eq("c1"), eq("L2"), eq("QA v2"), eq(15), any(), eq("DUPLICATE"), eq("e1"), eq("d2"));
     }
 
     @Test

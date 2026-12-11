@@ -1,6 +1,7 @@
 package com.jobplatform.service.impl;
 
 import com.jobplatform.cv.ApplicationAnalysisService;
+import com.jobplatform.listing.ListingRules;
 import com.jobplatform.cv.CvVersionService;
 import com.jobplatform.cv.ScoreStatus;
 import com.jobplatform.dto.request.ApplicationRequest;
@@ -45,7 +46,9 @@ public class ApplicationServiceImpl implements ApplicationService {
         Listing listing = listingRepository.findById(request.getListingId())
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
 
-        if (listing.getStatus() != ListingStatus.OPEN) {
+        // The same rule as browsing and recommendations: closed by status OR past its closing time. Enforced here, on the server,
+        // so an old listing page left open in a browser cannot be used to apply after the deadline.
+        if (!ListingRules.isOpen(listing.getStatus(), listing.getOpenUntil(), listing.getClosesAt(), java.time.Instant.now())) {
             throw new ResourceNotFoundException("Listing is no longer accepting applications");
         }
 
@@ -208,12 +211,18 @@ public class ApplicationServiceImpl implements ApplicationService {
     /** @param forCompany only the owning company's view gets a link to the submitted CV. */
     private ApplicationResponse buildResponse(Application app, Listing listing,
                                               SeekerProfile seekerProfile, User seeker, boolean forCompany) {
+        // What the recruiter sees comes from the versions, not just the stored word: a score for old criteria is never "current".
+        ScoreStatus effective = ScoreStatus.effective(app.getScoreStatus(), app.getScoreCriteriaVersion(),
+                listing == null ? 0 : listing.getCriteriaVersion(), app.getScoreScoringVersion(),
+                com.jobplatform.cv.AnalysisBuilder.SCORING_VERSION);
         ApplicationResponse.ApplicationResponseBuilder builder = ApplicationResponse.builder()
                 .id(app.getId())
                 .status(app.getStatus())
                 .coverNote(app.getCoverNote())
                 .matchScore(app.getMatchScore())
-                .scoreStatus(app.getScoreStatus() == null ? ScoreStatus.LEGACY.name() : app.getScoreStatus())
+                .scoreStatus(effective.name())
+                .currentMatchScore(effective.comparable() ? app.getMatchScore() : null)
+                .olderScore(effective == ScoreStatus.LEGACY ? app.getMatchScore() : null)
                 .cvVersionNumber(app.getCvVersionNumber())
                 .matchedSkills(app.getMatchedSkills())
                 .appliedAt(app.getAppliedAt());

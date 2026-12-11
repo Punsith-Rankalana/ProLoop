@@ -51,19 +51,37 @@ public class Phase4DataMigration implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        step("p4-indexes", this::indexes);
-        step("p4-legacy-cv-versions", this::legacyVersions);
-        step("p4-application-backfill", this::applications);
+        stepOnce("p4-indexes", () -> {
+            indexes();
+            return true;
+        });
+        stepOnce("p4-legacy-cv-versions", this::legacyVersions);
+        stepOnce("p4-application-backfill", () -> {
+            applications();
+            return true;
+        });
     }
 
-    private void step(String id, Runnable work) {
+    /** Recorded as done only when it reports full success, so failed records are retried at the next start. */
+    boolean stepOnce(String id, java.util.function.BooleanSupplier work) {
         if (mongo.exists(Query.query(Criteria.where("_id").is(id)), "migrations")) {
             log.info("Migration {} already applied", id);
-            return;
+            return true;
         }
-        work.run();
+        boolean complete;
+        try {
+            complete = work.getAsBoolean();
+        } catch (RuntimeException e) {
+            log.warn("Migration {} failed and will be retried at the next start: {}", id, e.toString());
+            return false;
+        }
+        if (!complete) {
+            log.warn("Migration {} did not finish for every record. It is NOT marked as done and will be retried at the next start.", id);
+            return false;
+        }
         mongo.insert(new Document("_id", id).append("appliedAt", new Date()), "migrations");
         log.info("Migration {} applied", id);
+        return true;
     }
 
     private void indexes() {
@@ -87,9 +105,9 @@ public class Phase4DataMigration implements ApplicationRunner {
         mongo.indexOps(collection).ensureIndex(def);
     }
 
-    private void legacyVersions() {
+    boolean legacyVersions() {
         PrivateFileStore store = storage.privateStore();
-        int[] counts = new int[3]; // created, alreadyThere, missingFile
+        int[] counts = new int[4]; // created, alreadyThere, missingFile, failed
         forEachBatch(SeekerProfile.class, Query.query(Criteria.where("cvFileKey").ne(null)), SeekerProfile::getId, p -> {
             try {
                 Path file = store.resolve(p.getCvFileKey());
@@ -112,11 +130,13 @@ public class Phase4DataMigration implements ApplicationRunner {
                         .updatedAt(Instant.now()).build());
                 counts[0]++;
             } catch (Exception e) {
-                log.warn("Could not create a CV version for profile {}: {}", p.getId(), e.getClass().getSimpleName());
+                counts[3]++;
+                log.warn("Could not create a CV version for profile {}: {}. It stays eligible for retry.", p.getId(), e.getClass().getSimpleName());
             }
         });
-        log.info("Legacy CVs: {} versions created (reading queued), {} already present, {} profiles whose file is missing",
-                counts[0], counts[1], counts[2]);
+        log.info("Legacy CVs: {} versions created (reading queued), {} already present, {} profiles whose file is missing, {} failed (will retry)",
+                counts[0], counts[1], counts[2], counts[3]);
+        return counts[3] == 0;
     }
 
     private void applications() {

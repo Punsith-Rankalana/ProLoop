@@ -21,21 +21,38 @@ export default function ListingsPage() {
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState(searchParams.get('q') || '')
 
-  const load = (sector) => {
+  const [nextCursor, setNextCursor] = useState(null)
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const PAGE = 10
+
+  // The server applies track, search words, open status and closing time, and returns one page at a time.
+  const load = (sector, text) => {
     setLoading(true)
-    getOpenListings(sector === 'ALL' ? null : sector)
-      .then((r) => setListings(r.data))
+    getOpenListings({ sector: sector === 'ALL' ? null : sector, q: text, size: PAGE })
+      .then((r) => { setListings(r.data.items); setNextCursor(r.data.nextCursor); setHasMore(r.data.hasMore) })
       .catch(() => {})
       .finally(() => setLoading(false))
   }
 
-  useEffect(() => { load('ALL') }, [])
+  const loadMore = () => {
+    setLoadingMore(true)
+    getOpenListings({ sector: activeSector === 'ALL' ? null : activeSector, q: searchParams.get('q') || '', cursor: nextCursor, size: PAGE })
+      .then((r) => {
+        setListings((prev) => [...prev, ...r.data.items.filter((n) => !prev.some((p) => p.id === n.id))])
+        setNextCursor(r.data.nextCursor); setHasMore(r.data.hasMore)
+      })
+      .catch(() => {})
+      .finally(() => setLoadingMore(false))
+  }
 
   useEffect(() => {
-    setQuery(searchParams.get('q') || '')
-  }, [searchParams])
+    const text = searchParams.get('q') || ''
+    setQuery(text)
+    load(activeSector, text)
+  }, [searchParams, activeSector])
 
-  const handleSector = (s) => { setActiveSector(s); load(s) }
+  const handleSector = (s) => setActiveSector(s)
 
   const clearSearch = () => {
     setQuery('')
@@ -44,13 +61,7 @@ export default function ListingsPage() {
   }
 
   const q = query.trim().toLowerCase()
-  const filteredListings = q
-    ? listings.filter((l) =>
-        l.title?.toLowerCase().includes(q) ||
-        l.companyName?.toLowerCase().includes(q) ||
-        l.requiredSkills?.some((s) => s.toLowerCase().includes(q))
-      )
-    : listings
+  const filteredListings = listings // already filtered by the server
 
   return (
     <>
@@ -94,7 +105,7 @@ export default function ListingsPage() {
 
           <div style={{ marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1rem', fontWeight: 700 }}>
-              {loading ? 'Loading…' : `${filteredListings.length} open listing${filteredListings.length !== 1 ? 's' : ''}`}
+              {loading ? 'Loading…' : `${filteredListings.length}${hasMore ? '+' : ''} open listing${filteredListings.length !== 1 ? 's' : ''}`}
               {activeSector !== 'ALL' && ` · ${activeSector.charAt(0) + activeSector.slice(1).toLowerCase()}`}
             </h2>
             {(user?.role === 'STUDENT' || user?.role === 'FREELANCER') && (
@@ -150,6 +161,12 @@ export default function ListingsPage() {
               </div>
             )
           })}
+
+          {hasMore && !loading && (
+            <button className="btn btn--outline" style={{ margin: '8px 0 24px' }} onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? 'Loading…' : 'Show more listings'}
+            </button>
+          )}
         </div>
       </div>
     </>
