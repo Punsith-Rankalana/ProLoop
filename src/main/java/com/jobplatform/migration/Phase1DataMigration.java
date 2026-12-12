@@ -59,20 +59,44 @@ public class Phase1DataMigration implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        step("p1-indexes", this::indexes);
-        step("p1-cv-private", this::moveLegacyCvs);
-        step("p1-app-backfill", this::backfillApplications);
-        step("p1-exam-versions", this::migrateExams);
+        stepOnce("p1-indexes", () -> {
+            indexes();
+            return true;
+        });
+        stepOnce("p1-cv-private", this::moveLegacyCvs);
+        stepOnce("p1-app-backfill", () -> {
+            backfillApplications();
+            return true;
+        });
+        stepOnce("p1-exam-versions", () -> {
+            migrateExams();
+            return true;
+        });
     }
 
-    private void step(String id, Runnable work) {
+    /**
+     * Runs a step unless it is already recorded as done. The step is recorded ONLY when it reports complete success, so a
+     * record that failed (for example a database error after a file was moved) is tried again at the next start.
+     */
+    boolean stepOnce(String id, java.util.function.BooleanSupplier work) {
         if (mongo.exists(Query.query(Criteria.where("_id").is(id)), "migrations")) {
             log.info("Migration {} already applied", id);
-            return;
+            return true;
         }
-        work.run();
+        boolean complete;
+        try {
+            complete = work.getAsBoolean();
+        } catch (RuntimeException e) {
+            log.warn("Migration {} failed and will be retried at the next start: {}", id, e.toString());
+            return false;
+        }
+        if (!complete) {
+            log.warn("Migration {} did not finish for every record. It is NOT marked as done and will be retried at the next start.", id);
+            return false;
+        }
         mongo.insert(new Document("_id", id).append("appliedAt", new Date()), "migrations");
         log.info("Migration {} applied", id);
+        return true;
     }
 
     // ── 1. indexes ───────────────────────────────────────────────────────────
@@ -111,10 +135,14 @@ public class Phase1DataMigration implements ApplicationRunner {
 
     // ── 2. legacy CV files ───────────────────────────────────────────────────
 
-    private void moveLegacyCvs() {
+    /**
+     * Moves each legacy public CV into private storage and links the profile. Safe to run again: a file that was moved before
+     * a database failure is found in private storage and only the link is finished. Returns false if any record failed.
+     */
+    boolean moveLegacyCvs() {
         PrivateFileStore store = storage.privateStore();
         Path publicCv = storage.publicBaseDirectory().resolve("cv");
-        int[] counts = new int[3]; // moved, missing, unsafe
+        int[] counts = new int[4]; // moved, missing, unsafe, failed
 
         Query legacy = Query.query(Criteria.where("cvUrl").regex("^" + LEGACY_PREFIX)
                 .and("cvFileKey").exists(false));
@@ -134,19 +162,22 @@ public class Phase1DataMigration implements ApplicationRunner {
                         SeekerProfile.class);
                 counts[0]++;
             } catch (Exception e) {
-                log.warn("Could not migrate CV for profile {}: {}", profile.getId(), e.toString());
+                counts[3]++;
+                log.warn("Could not migrate CV for profile {}: {}. It stays eligible for retry.", profile.getId(), e.toString());
             }
         });
 
-        int orphans;
+        int orphans = 0;
         try {
             orphans = store.sweepLegacyCvDir(publicCv);
         } catch (Exception e) {
-            throw new IllegalStateException("Could not sweep legacy CV directory " + publicCv, e);
+            counts[3]++;
+            log.warn("Could not sweep legacy CV directory {}: {}. It will be retried.", publicCv, e.toString());
         }
         log.info("Legacy CVs: {} moved and re-linked, {} profile references with no file on disk, "
-                        + "{} unsafe file names, {} unreferenced files moved to private storage",
-                counts[0], counts[1], counts[2], orphans);
+                        + "{} unsafe file names, {} failed (will retry), {} unreferenced files moved to private storage",
+                counts[0], counts[1], counts[2], counts[3], orphans);
+        return counts[3] == 0;
     }
 
     // ── 3. applications ──────────────────────────────────────────────────────
@@ -155,15 +186,10 @@ public class Phase1DataMigration implements ApplicationRunner {
         rank("SHORTLISTED", 0);
         rank("PENDING", 1);
         rank("REJECTED", 2);
-
-        // Legacy applications never recorded which CV was sent. Recruiters could already open the seeker's current CV
-        // through the profile, so the current one is attached. No new exposure; later replacements do not change it.
-        forEachBatch(SeekerProfile.class, Query.query(Criteria.where("cvFileKey").ne(null)), SeekerProfile::getId, profile ->
-                mongo.updateMulti(
-                        Query.query(Criteria.where("seekerId").is(profile.getUserId()).and("cvFileKey").exists(false)),
-                        new Update().set("cvFileKey", profile.getCvFileKey())
-                                .set("cvOriginalName", profile.getCvOriginalName()),
-                        "applications"));
+        // An earlier version of this step also copied each seeker's CURRENT profile CV onto their old applications. That
+        // was wrong: the file may not be the one they submitted. It is no longer done. Applications whose submitted CV was
+        // never recorded keep no CV, and the recruiter sees "No submitted CV on record." Databases that already ran the old
+        // step are checked by Phase6DataMigration.
     }
 
     private void rank(String status, int rank) {

@@ -13,5 +13,9 @@ public interface ExamRepository extends MongoRepository<Exam, String> {
 
     boolean existsByListingId(String listingId);
 
+    /** Which of these listings have an exam, in ONE query. Only listingId is read, never the questions. */
+    @org.springframework.data.mongodb.repository.Query(value = "{ 'listingId': { $in: ?0 } }", fields = "{ 'listingId': 1 }")
+    List<Exam> findListingIdsByListingIdIn(java.util.Collection<String> listingIds);
+
     List<Exam> findByCompanyId(String companyId);
 }

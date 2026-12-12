@@ -4,6 +4,7 @@ import Navbar from '../components/Navbar'
 import ProfileSidebar from '../components/ProfileSidebar'
 import VacancyCard from '../components/VacancyCard'
 import { sendChatAction, sendChatMessage } from '../api/chatApi'
+import { listCvVersions } from '../api/cvApi'
 
 const FILTER_LABELS = { sector: (v) => v.toLowerCase(), employmentType: (v) => (v === 'PART_TIME' ? 'part-time' : 'full-time'), workMode: (v) => v.toLowerCase().replace('_', '-'), category: (v) => v.toLowerCase().replace(/_/g, ' ') }
 
@@ -23,7 +24,7 @@ function FitReport({ r }) {
   return (
     <div className="card" style={{ padding: '14px', marginTop: '8px' }}>
       <div style={{ fontWeight: 700 }}>{r.vacancyTitle}{r.score != null && ` — ${r.score}% match`}</div>
-      <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>Based on your {r.source}. {r.needsReview && 'Some evidence is missing, so this is a rough guide.'}</div>
+      <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>Evidence: <b>{r.source}</b>. {r.needsReview && 'Some evidence is missing, so this is a rough guide.'}</div>
       <Section title="Already supported" items={r.supported} tone="#1a7f4b" />
       <Section title="Required skills to address" items={r.needsAttention} tone="#b3261e" />
       <Section title="Would strengthen your application" items={r.couldStrengthen} tone="#7a5200" />
@@ -43,6 +44,10 @@ export default function ChatPage() {
   const [suggested, setSuggested] = useState(['Find matches', 'Find internships'])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [source, setSource] = useState('PROFILE')       // what "Check my fit" / "What should I improve" compare against
+  const [cvVersions, setCvVersions] = useState([])
+  const [cvVersionId, setCvVersionId] = useState('')
+  const [lastFit, setLastFit] = useState(null)          // so a profile-based re-check repeats the same question
   const [error, setError] = useState('')
   const endRef = useRef(null)
   const started = useRef(false)
@@ -62,10 +67,37 @@ export default function ChatPage() {
       .finally(() => setBusy(false))
   }
 
-  const say = (text, listingId) => handle(text, sendChatMessage({ sessionId, message: text, selectedListingId: listingId }))
-  const act = (action, listingId) => handle(
-    { FIND_MATCHES: 'Find matches', FIND_INTERNSHIPS: 'Find internships', CHECK_FIT: 'Check my fit' }[action],
-    sendChatAction({ action, sessionId, listingId }))
+  useEffect(() => {
+    listCvVersions().then((r) => {
+      setCvVersions(r.data)
+      if (r.data.length > 0) setCvVersionId(r.data[0].id)
+    }).catch(() => {})
+  }, [])
+
+  // The seeker's explicit choice, sent with every request. It is never changed for them.
+  const evidence = (override) => {
+    const src = override || source
+    return src === 'CV' && cvVersionId ? { evidenceSource: 'CV', cvVersionId } : { evidenceSource: 'PROFILE' }
+  }
+  const isFitText = (t) => /fit|improve|missing|qualify/i.test(t)
+
+  const say = (text, listingId, override) => {
+    if (isFitText(text)) setLastFit({ kind: 'say', text, listingId })
+    return handle(text, sendChatMessage({ sessionId, message: text, selectedListingId: listingId, ...evidence(override) }))
+  }
+  const act = (action, listingId, override) => {
+    if (action === 'CHECK_FIT') setLastFit({ kind: 'act', listingId })
+    return handle(
+      { FIND_MATCHES: 'Find matches', FIND_INTERNSHIPS: 'Find internships', CHECK_FIT: 'Check my fit' }[action],
+      sendChatAction({ action, sessionId, listingId, ...evidence(override) }))
+  }
+
+  // Only the seeker can switch to the profile; this repeats the last fit question using it.
+  const recheckWithProfile = () => {
+    setSource('PROFILE')
+    if (lastFit?.kind === 'say') return say(lastFit.text, lastFit.listingId || selected?.id, 'PROFILE')
+    return act('CHECK_FIT', lastFit?.listingId || selected?.id, 'PROFILE')
+  }
 
   // Arriving from "Check my fit" on a card elsewhere in the app.
   useEffect(() => {
@@ -84,6 +116,7 @@ export default function ChatPage() {
     if (label === 'Find matches') return act('FIND_MATCHES')
     if (label === 'Find internships') return act('FIND_INTERNSHIPS')
     if (label === 'Check my fit') return act('CHECK_FIT', selected?.id)
+    if (label === 'Use my profile') return recheckWithProfile()
     return say(label, selected?.id)
   }
 
@@ -99,6 +132,24 @@ export default function ChatPage() {
           <p style={{ fontSize: '0.85rem', color: 'var(--ink-muted)', marginBottom: '12px' }}>
             Find matches, narrow them down, check your fit and see what to improve. It reads your profile and never changes anything.
           </p>
+
+          <div className="card" style={{ padding: '10px 12px', marginBottom: '10px', fontSize: '0.85rem' }}>
+            <b>Check my fit and improvement tips use:</b>
+            <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'center', marginTop: '4px' }}>
+              <label><input type="radio" name="src" checked={source === 'PROFILE'} onChange={() => setSource('PROFILE')} /> Use my profile</label>
+              <label>
+                <input type="radio" name="src" disabled={cvVersions.length === 0} checked={source === 'CV'} onChange={() => setSource('CV')} /> Use a CV{' '}
+                <select value={cvVersionId} disabled={cvVersions.length === 0} onChange={(e) => { setCvVersionId(e.target.value); setSource('CV') }}>
+                  {cvVersions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {`Version ${v.version} · ${v.label}${v.extractionStatus !== 'READY' ? ` (${v.extractionStatus === 'PENDING' || v.extractionStatus === 'RUNNING' ? 'being read' : 'unreadable'})` : ''}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {cvVersions.length === 0 && <a href="/cv">Add a CV</a>}
+            </div>
+          </div>
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
             <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => act('FIND_MATCHES')}>Find matches</button>
@@ -122,6 +173,14 @@ export default function ChatPage() {
                   background: m.role === 'user' ? 'var(--primary)' : 'var(--surface-2, #f3f4f6)', color: m.role === 'user' ? '#fff' : 'inherit' }}>
                   {m.text}
                 </div>
+                {m.reply?.evidence && (
+                  <div style={{ fontSize: '0.78rem', color: m.reply.evidence.offerProfileCheck ? '#7a5200' : 'var(--ink-muted)', margin: '4px 0' }}>
+                    Evidence used: <b>{m.reply.evidence.label}</b>
+                    {m.reply.evidence.offerProfileCheck && (
+                      <> · <button className="btn btn--outline btn--sm" disabled={busy} onClick={recheckWithProfile}>Check using my profile instead</button></>
+                    )}
+                  </div>
+                )}
                 {m.reply?.fitReport && <FitReport r={m.reply.fitReport} />}
                 {m.reply?.cards?.map((c) => (
                   <div key={c.id} style={{ marginTop: '8px' }}>

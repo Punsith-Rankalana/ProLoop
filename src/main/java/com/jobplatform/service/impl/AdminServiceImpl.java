@@ -37,7 +37,7 @@ public class AdminServiceImpl implements AdminService {
                 .totalFreelancers(users.stream().filter(u -> u.getRole().name().equals("FREELANCER")).count())
                 .totalCompanies(users.stream().filter(u -> u.getRole().name().equals("COMPANY")).count())
                 .totalListings(listingRepository.count())
-                .openListings(listingRepository.findByStatus(ListingStatus.OPEN).size())
+                .openListings((int) listingRepository.countByStatus(ListingStatus.OPEN))
                 .totalApplications(applicationRepository.count())
                 .totalInterviews(interviewRepository.count())
                 .totalRatings(ratingRepository.count())

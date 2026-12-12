@@ -122,8 +122,7 @@ public class VacancySearchService {
 
     /** Never trust the query alone: closed, expired and filter-breaking vacancies are dropped here too. */
     private static boolean stillEligible(Listing l, SearchFilters f, Instant now) {
-        if (l.getStatus() != ListingStatus.OPEN) return false;
-        if (l.getOpenUntil() == null || !l.getOpenUntil().isAfter(now)) return false;
+        if (!com.jobplatform.listing.ListingRules.isOpen(l.getStatus(), l.getOpenUntil(), l.getClosesAt(), now)) return false;
         if (l.getSector() == null) return false;
         if (f.sector() != null && l.getSector() != f.sector()) return false;
         if (f.employmentType() != null && l.getEmploymentType() != f.employmentType()) return false;

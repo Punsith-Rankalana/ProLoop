@@ -4,8 +4,12 @@ export const createListing = (data) => client.post('/listings', data)
 
 export const getMyListings = () => client.get('/listings/my')
 
-export const getOpenListings = (sector) =>
-  client.get('/listings', { params: sector ? { sector } : {} })
+/**
+ * One page of open listings, newest first. Filters (track, search words, open/closing time) are applied by the server.
+ * Returns { items, nextCursor, hasMore, size }. Pass nextCursor as cursor to load the following page.
+ */
+export const getOpenListings = ({ sector, q, cursor, size } = {}) =>
+  client.get('/listings', { params: { sector: sector || undefined, q: q || undefined, cursor: cursor || undefined, size: size || undefined } })
 
 export const getListing = (id) => client.get(`/listings/${id}`)
 

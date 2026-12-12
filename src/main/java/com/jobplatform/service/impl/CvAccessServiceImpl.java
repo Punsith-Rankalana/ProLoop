@@ -50,6 +50,9 @@ public class CvAccessServiceImpl implements CvAccessService {
         if (companyId == null || !companyId.equals(listing.getCompanyId())) {
             throw new ResourceNotFoundException(NOT_FOUND);
         }
+        if (application.getCvFileKey() == null) {
+            throw new ResourceNotFoundException("No submitted CV on record.");
+        }
         return download(application.getCvFileKey(), application.getCvOriginalName());
     }
 

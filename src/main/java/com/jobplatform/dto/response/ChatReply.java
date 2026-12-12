@@ -14,7 +14,19 @@ import java.util.List;
  */
 public record ChatReply(String sessionId, String reply, List<VacancySearchService.Card> cards,
                         FitAdvisor.FitReport fitReport, Filters filters, Selected selected, boolean needsSelection,
-                        List<String> suggestedActions, boolean usedAi) {
+                        List<String> suggestedActions, boolean usedAi, Evidence evidence) {
+
+    /**
+     * Where the fit comparison got its evidence.
+     *
+     * @param source            PROFILE or CV
+     * @param label             for example "CV version 2 (uploaded file qa-cv.pdf)" or "your profile"
+     * @param status            READY, PENDING (still being read) or UNREADABLE
+     * @param offerProfileCheck true when the chosen CV cannot be used yet. The chat does NOT switch by itself: the seeker may
+     *                          choose a profile-based check
+     */
+    public record Evidence(String source, String label, String status, boolean offerProfileCheck, String cvVersionId) {
+    }
 
     public record Filters(String sector, String employmentType, String workMode, String category) {
     }
